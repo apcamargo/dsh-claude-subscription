@@ -429,10 +429,10 @@ test("stop_details explanations surface in unrecognized-stop failures", async ()
   ]);
   const finish = chunks.at(-1);
   assert.equal(finish.reason.kind, "error");
-  assert.equal(finish.reason.failure.code, "PROVIDER_ERROR");
+  assert.equal(finish.reason.failure.code, "INVALID_REQUEST");
   assert.equal(
     finish.reason.failure.message,
-    'Anthropic stop_reason "refusal" is not recognised — Blocked for policy reasons.',
+    'Anthropic stop_reason "refusal": the model declined to continue: Blocked for policy reasons.',
   );
   assert.equal(finish.replayState, undefined, "failed finishes never carry replay state");
 

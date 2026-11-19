@@ -316,7 +316,7 @@ test("reset times render as relative countdowns", () => {
   assert.match(
     halfHour,
     /resets in 30m$/,
-    "the countdown stands alone — no absolute clock is appended",
+    "the countdown has no absolute clock",
   );
   assert.match(
     windowLine(formatUsage({ five_hour: { utilization: 1, resets_at: ahead(hours) } }), "5-hour"),

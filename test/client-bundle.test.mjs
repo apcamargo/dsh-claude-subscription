@@ -243,7 +243,7 @@ test("no client source module-level binding is referenced by the bundle without 
       const referenced = new RegExp(`(?<![\\w$.])${name}\\b`).test(code);
       assert.ok(
         inlined || !referenced,
-        `${file}: "${name}" is used by the bundle but never defined in it — add it to HELPER_NAMES in scripts/build-client.mjs`,
+        `${file}: "${name}" is used by the bundle but never defined in it. Add it to HELPER_NAMES in scripts/build-client.mjs`,
       );
     }
   }

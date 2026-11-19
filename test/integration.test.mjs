@@ -200,6 +200,27 @@ test("imageRequestTarget reports the projection the wire actually sends", () => 
   });
 });
 
+test("imageRequestTarget caps the long edge for tall and wide images", () => {
+  const { adapter } = setup();
+  // Each image fits the pixel budget but exceeds the 3000px side limit.
+  for (const [width, height] of [
+    [1000, 4000],
+    [4000, 1000],
+    [20000, 200],
+  ]) {
+    const target = adapter.imageRequestTarget(ROUTE, "claude-opus-5-5", {
+      attachmentId: `a-${width}x${height}`,
+      width,
+      height,
+      bytes: 1_000_000,
+    });
+    assert.ok(
+      Math.max(target.width, target.height) <= 3000,
+      `${width}x${height} became ${target.width}x${target.height}`,
+    );
+  }
+});
+
 test("a stored OAuth grant resolves and streams against a local mock", async () => {
   const { store, adapter, config, debugs } = setup();
   await store.modifyRecord(KEY, () => ({ kind: "grant", payload: GRANT }));
