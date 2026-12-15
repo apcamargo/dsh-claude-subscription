@@ -121,7 +121,7 @@ const operationsSource = createOperations.toString();
 // Tooltip export) must degrade to a tooltip-less trigger, not fail the whole
 // client factory and take the Models-page card down with it.
 const primitivesSource =
-  '(() => { try { return require("@deepseek-ai/dsh-client-ui-primitives"); } catch { return undefined; } })()';
+  '(() => { try { return require("@deepseek-ai/dsh-client-ui-primitives/client"); } catch { return undefined; } })()';
 // Optional host store used to tell whether this plugin caused the failure.
 // Without it, the notice falls back to the Toast.
 const clientStoreSource =

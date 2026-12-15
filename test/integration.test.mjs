@@ -190,13 +190,15 @@ test("imageRequestTarget reports the projection the wire actually sends", () => 
     target.width < huge.width && target.height < huge.height,
     "an oversized source must be downscaled",
   );
-  assert.equal(target.maxBytes, 1048576);
+  assert.equal(target.maxImageBytes, 1048576);
+  assert.equal(target.imageTargetBytes, 1048576);
   // A source already inside the budget keeps its normalized dimensions.
   const small = { attachmentId: "a2", width: 640, height: 480, bytes: 90_000 };
   assert.deepEqual(adapter.imageRequestTarget(ROUTE, "claude-opus-5-5", small), {
     width: 640,
     height: 480,
-    maxBytes: 1048576,
+    maxImageBytes: 1048576,
+    imageTargetBytes: 1048576,
   });
 });
 

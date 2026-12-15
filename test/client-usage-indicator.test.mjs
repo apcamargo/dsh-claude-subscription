@@ -168,10 +168,11 @@ const primitivesTooltip = ({ label, side, delayMs, disabled, portal, children })
 });
 
 /** Mount the client app against a recording slots stub. */
-function mount({ primitives = { Tooltip: primitivesTooltip }, storeFactory, remote } = {}) {
+function mount({ primitives = { Tooltip: primitivesTooltip }, storeFactory, remote, reactDom } = {}) {
   const stub = reactStub();
   const app = createClientApp({
     React: stub,
+    ReactDOM: reactDom,
     helpers,
     pluginName: "test-double",
     primitives,
@@ -749,17 +750,17 @@ test("clicking the indicator toggles the full plan panel", async () => {
       true,
       "the shared tooltip is disabled while the panel is open",
     );
-    // Without the shared placement primitive (this stub's primitives carry
-    // only the Tooltip) the panel rides the stylesheet's absolute seat: no
-    // fixed class, no inline placement, and no onClick of its own, the
+    // This harness maps no react-dom, so even the local placement fallback has
+    // no portal to seat in and the panel rides the stylesheet's absolute seat:
+    // no fixed class, no inline placement, and no onClick of its own, the
     // vanilla seat dismisses through document-level containment, so panel
     // clicks are recognized, not stopped.
     assert.equal(
       pop.props.className.includes("dsh-cs-piePopFixed"),
       false,
-      "no fixed seat without the placement primitive",
+      "no fixed seat without a document portal",
     );
-    assert.equal(pop.props.style, undefined, "no inline placement without the placement primitive");
+    assert.equal(pop.props.style, undefined, "no inline placement without a document portal");
     assert.equal(
       pop.props.onClick,
       undefined,
@@ -784,6 +785,72 @@ test("clicking the indicator toggles the full plan panel", async () => {
       false,
       "closed again re-enables the tooltip",
     );
+  });
+});
+
+test("the local placement fallback computes a clamped seat and portals the panel", async () => {
+  const storage = storageStub();
+  storage.setItem(cacheKey(), JSON.stringify(SNAPSHOT));
+  await withLocalStorageAsync(storage, async () => {
+    const body = { tag: "body" };
+    const previousDocument = Object.getOwnPropertyDescriptor(globalThis, "document");
+    const previousWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
+    const portals = [];
+    const reactDom = {
+      createPortal(node, target) {
+        portals.push({ node, target });
+        return { type: "dsh-test-portal", props: { target }, children: [node] };
+      },
+    };
+    const { registered, stub } = mount({ primitives: {}, reactDom });
+    try {
+      globalThis.document = { body };
+      globalThis.window = {
+        innerWidth: 800,
+        innerHeight: 600,
+        addEventListener() {},
+        removeEventListener() {},
+      };
+      const pie = registered["conversation.input.right"].component;
+      const operations = operationsStub();
+      const { store } = directoryStub();
+      stub.resetCursor();
+      let tree = pie({ operations, sessionId: "session-1", directory: store });
+      const trigger = find(tree, (n) => n.props?.className === "dsh-cs-pieBtn");
+      assert.ok(trigger, "the trigger renders without shared primitives");
+      trigger.props.ref.current = {
+        getBoundingClientRect: () => ({ left: 100, right: 124, top: 20, bottom: 44 }),
+      };
+      trigger.props.onClick();
+      stub.resetCursor();
+      tree = pie({ operations, sessionId: "session-1", directory: store });
+      const portal = find(tree, (n) => n.type === "dsh-test-portal");
+      assert.ok(portal, "the open panel is portaled");
+      const pop = find(portal, (n) => n.props?.className?.includes("dsh-cs-piePop"));
+      assert.ok(pop, "the open panel is rendered");
+      pop.props.ref.current = { offsetWidth: 80, offsetHeight: 100 };
+      stub.drainEffects();
+      stub.resetCursor();
+      tree = pie({ operations, sessionId: "session-1", directory: store });
+      const placed = find(tree, (n) => n.props?.className?.includes("dsh-cs-piePop"));
+      assert.ok(placed, "the placed panel is rendered");
+      assert.ok(
+        placed.props.className.includes("dsh-cs-piePopFixed"),
+        "the local fallback keeps the fixed seat",
+      );
+      assert.deepEqual(
+        placed.props.style,
+        { left: 44, top: 12 },
+        "the panel sits at the anchor edge and clamps to the viewport",
+      );
+      assert.equal(portals[0].target, body, "the portal targets the document body");
+    } finally {
+      stub.runCleanups();
+      if (previousDocument === undefined) delete globalThis.document;
+      else Object.defineProperty(globalThis, "document", previousDocument);
+      if (previousWindow === undefined) delete globalThis.window;
+      else Object.defineProperty(globalThis, "window", previousWindow);
+    }
   });
 });
 
