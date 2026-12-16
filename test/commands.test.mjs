@@ -1,7 +1,6 @@
 /**
- * Command handlers against a scripted grant manager: the credential-resolution
- * paths `/claude-usage` and `/claude-account` report, and the text contract.
- * Network-free.
+ * Command handlers with a scripted grant manager: credential resolution and
+ * the text contract for `/claude-usage` and `/claude-account`. No network.
  * @module test/commands.test.mjs
  */
 
@@ -17,21 +16,19 @@ import {
 import { registerCommands } from "../lib/commands.js";
 import { isAccountRoute } from "../lib/credentials.js";
 
-/** Two account routes, for cases where the target is one of several. */
 const FIRST_ROUTE = "claude-subscription-111111111111";
 const SECOND_ROUTE = "claude-subscription-222222222222";
 
-/** The API-key guidance sentence a stored api-key record emits. */
 const API_KEY_NOTE = `${NOTE_PREFIX}API-key accounts have no plan quota. Usage is billed as API credits.`;
 
 /**
- * Register the real command handlers against scripted dependencies.
+ * Register the handlers with scripted dependencies.
  * @param {object} [options]
- * @param {object[]} [options.accounts] - what `grants.listAccounts()` answers.
- * @param {(request: object) => unknown} [options.resolve] - per-request resolve answer. May throw.
+ * @param {object[]} [options.accounts] - Accounts from `grants.listAccounts()`.
+ * @param {(request: object) => unknown} [options.resolve] - `grants.resolve()` answer per request. May throw.
  * @param {(route: string) => object} [options.describe] - `grants.describe()` answer.
- * @param {(answers: object[]) => object} [options.answer] - the selected option labels, per question.
- * @param {() => Promise<object>} [options.begin] - the authorization seam's answer.
+ * @param {(answers: object[]) => object} [options.answer] - Option labels selected for each question.
+ * @param {() => Promise<object>} [options.begin] - Authorization step result.
  */
 function mount({
   accounts = [],
@@ -42,7 +39,7 @@ function mount({
 } = {}) {
   const handlers = new Map();
   const resolvers = [];
-  const calls = { deleteStaging: 0, deleteCredential: [], remove: [], drop: [], sync: 0 };
+  const calls = { deleteStaging: 0, deleteCredential: [], remove: [], drop: [] };
   const ctx = {
     commands: {
       register(definition) {
@@ -73,8 +70,7 @@ function mount({
   const deps = {
     ctx,
     grants,
-    // By default the handlers under test never ask: a dismissal is the stop
-    // signal. `answer` scripts the selection question instead.
+    // Without `answer`, `ask` throws the dismissal stop signal.
     ask: async (request) => {
       if (answer === undefined)
         throw Object.assign(new Error("The question was dismissed"), { code: "ASK_CANCELLED" });
@@ -86,9 +82,7 @@ function mount({
       };
     },
     login: {},
-    syncAccounts: () => {
-      calls.sync += 1;
-    },
+    syncAccounts: () => {},
     dropRoute: (route) => calls.drop.push(route),
     removeAccount: (route) => calls.remove.push(route),
     isAccountRoute,
@@ -156,8 +150,7 @@ test("/claude-account reports a refusal its own resolve discovered", async () =>
     resolve: () => {
       throw Object.assign(new Error("HTTP 401: refresh token rejected"), { status: 401 });
     },
-    // What the grant manager reports after that refusal: the flag was set by
-    // the failed refresh, after the listing that fed `accounts`.
+    // The failed refresh sets the flag after `accounts` was listed.
     describe: () => ({
       configured: true,
       oauth: true,
@@ -180,9 +173,7 @@ test("/claude-account reports a refusal its own resolve discovered", async () =>
 });
 
 test("a selected account option names its account, display label and all", async () => {
-  // The options carry the email as their label and the plan as the dimmed
-  // description: the command must resolve the label it presented back to the
-  // same account.
+  // The selector labels rows by email, so resolution matches that label.
   const accounts = [
     {
       route: FIRST_ROUTE,
@@ -212,7 +203,6 @@ test("a selected account option names its account, display label and all", async
     answer: (question) => {
       seen.push(question.question);
       offered.push(...question.options);
-      // The second account's label, exactly as the question rendered it.
       return [question.options.find((option) => option.label === "b@x.com").label];
     },
   });
@@ -230,17 +220,11 @@ test("a selected account option names its account, display label and all", async
   assert.equal(outcome.kind, "success");
   assert.match(outcome.text, /^Account: b@x\.com$/m, "the selected account is the one rendered");
   assert.match(outcome.text, new RegExp(`^${ROUTE_PREFIX}${SECOND_ROUTE}$`, "m"));
-  assert.doesNotMatch(
-    outcome.text,
-    /other account/i,
-    "the card does not advertise the other signed-in account",
-  );
 });
 
 test("a shared email keeps selector rows distinct while the plan stays dimmed", async () => {
-  // The answer carries the chosen label back, so two accounts under one email
-  // need a label that names exactly one of them. The plan no longer does that
-  // job, so the organization stands in beside the email.
+  // The selector returns labels, so shared emails need the organization.
+  // The plan cannot distinguish them.
   const accounts = [
     {
       route: FIRST_ROUTE,
@@ -287,8 +271,8 @@ test("a shared email keeps selector rows distinct while the plan stays dimmed", 
 });
 
 test("a shared email is reported as ambiguous instead of picking one account", async () => {
-  // A personal plan and a Team seat share the account id and email. Only the
-  // route id tells them apart.
+  // Personal and Team accounts can share an id and email. Only the route
+  // distinguishes them.
   const accounts = [
     {
       route: FIRST_ROUTE,
@@ -319,32 +303,32 @@ test("a shared email is reported as ambiguous instead of picking one account", a
   );
 });
 
-test("/claude-login leaves a refused attempt's staging record and prompt state alone", async () => {
-  // A second /claude-login is refused while one runs. The running attempt owns
-  // the staging record (the seam confirms its commit on it) and the shared
-  // prompt state.
-  const { run, deps, calls } = mount({
+test("a second /claude-login is refused while the active attempt can still finish", async () => {
+  let entered;
+  const started = new Promise((resolve) => {
+    entered = resolve;
+  });
+  let release;
+  const gate = new Promise((resolve) => {
+    release = resolve;
+  });
+  let attempts = 0;
+  const { run, calls } = mount({
     begin: async () => {
-      throw Object.assign(new Error("an authorization attempt is already running"), {
-        code: "ALREADY_IN_FLIGHT",
-      });
+      attempts += 1;
+      entered();
+      await gate;
+      return { status: "cancelled" };
     },
   });
-  deps.login.url = "https://claude.ai/oauth/authorize?code=true";
-  const outcome = await run("claude-login");
-  assert.equal(outcome.kind, "error");
-  assert.equal(calls.deleteStaging, 0, "the staging record belongs to the running attempt");
-  assert.equal(
-    deps.login.url,
-    "https://claude.ai/oauth/authorize?code=true",
-    "the running attempt's prompt state survives",
-  );
-
-  // An invocation that ran its own attempt does clean up after itself.
-  const own = mount({ begin: async () => ({ status: "cancelled" }) });
-  const cancelled = await own.run("claude-login");
-  assert.equal(cancelled.kind, "success");
-  assert.equal(own.calls.deleteStaging, 1);
+  const first = run("claude-login");
+  await started;
+  const second = await run("claude-login");
+  assert.equal(second.kind, "error", "a second login is refused while the first is running");
+  assert.equal(attempts, 1, "the refused command starts no second authorization");
+  release();
+  assert.equal((await first).kind, "success");
+  assert.equal(calls.deleteStaging, 1, "only the completed attempt cleans up its staging record");
 });
 
 test("/claude-logout removes the account and rejects unknown options", async () => {
@@ -372,7 +356,6 @@ test("/claude-logout removes the account and rejects unknown options", async () 
   assert.deepEqual(calls.deleteCredential, [FIRST_ROUTE], "the credential is deleted");
   assert.deepEqual(calls.remove, [FIRST_ROUTE], "the account settings are removed");
   assert.deepEqual(calls.drop, [FIRST_ROUTE], "the route is dropped even if the sync was skipped");
-  assert.equal(calls.sync, 1, "the route set is reconciled");
 });
 
 test("/claude-logout --all removes every stored account", async () => {

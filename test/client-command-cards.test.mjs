@@ -1,10 +1,9 @@
 /**
- * The two command cards: their keyed `conversation.chat.commandview`
- * registrations, the settled renderings for success, error and unparseable
- * results, and the one deliberately empty state. A command node whose
- * `outcome` is still null renders nothing at all: the host keeps the node
- * open while the handler runs, and a placeholder would paint a box where the
- * card is about to appear.
+ * Tests the command cards' keyed `conversation.chat.commandview`
+ * registrations and what they render for success, error and unparseable
+ * results. A node with `outcome: null` renders nothing. The host keeps it
+ * open while the handler runs, so a placeholder would paint a box just before
+ * the card appears.
  * @module test/client-command-cards.test.mjs
  */
 
@@ -24,8 +23,8 @@ const USAGE = [
   "Plan: Pro",
   "5-hour:      [██████░░░░░░░░░░░░░░] 34% used · resets in 3h 19m",
   "Weekly:      [█░░░░░░░░░░░░░░░░░░░] 5% used · resets in 4d 3h",
-  // The host pads every value to the longest label ("Weekly (Fable only)"),
-  // so the extra row's value starts with alignment spaces.
+  // The host pads values to the longest label, "Weekly (Fable only)", so this
+  // row starts with padding.
   "Extra usage:         [██░░░░░░░░░░░░░░░░░░] 8% used · enabled · spent 2.50 USD · monthly cap 10.00 USD",
   "Observed: 2020-01-01T12:00:00.000Z",
 ].join("\n");
@@ -119,7 +118,7 @@ function withLocalStorage(stub, fn) {
   }
 }
 
-/** Mount the client app against recording slot and effect doubles. */
+/** Mount the client app with slot and effect doubles. */
 function mount() {
   const stub = reactStub();
   const app = createClientApp({ React: stub, helpers, pluginName: "test-double" });
@@ -145,8 +144,6 @@ test("both command results claim the keyed command card slot", () => {
   const account = registered["claude-account"];
   assert.equal(usage?.config.name, "conversation.chat.commandview");
   assert.equal(account?.config.name, "conversation.chat.commandview");
-  assert.equal(typeof usage.component, "function");
-  assert.equal(typeof account.component, "function");
 });
 
 test("a running command renders nothing at all", () => {
@@ -258,8 +255,8 @@ test("a usage result feeds the indicator cache only when it names its route", ()
     assert.equal(cached.windows[0].percent, 34);
     assert.equal(cached.observedAt, Date.parse("2020-01-01T12:00:00.000Z"));
 
-    // Every account route is a hash: a result with no Route row cannot name
-    // the account, and guessing one would paint another account's quota.
+    // An account route is a hash. Without a Route row the result cannot name
+    // its account, and guessing would show another account's quota.
     storage.setItem(cacheKey(), "sentinel");
     registered["claude-usage"].component({
       node: { name: "claude-usage", outcome: { kind: "success", text: "Claude usage\nPlan: Pro" } },
@@ -267,7 +264,7 @@ test("a usage result feeds the indicator cache only when it names its route", ()
     stub.drainEffects();
     assert.equal(storage.getItem(cacheKey()), "sentinel", "an unidentified result writes nothing");
 
-    // A result with readings but no Observed stamp has unknown age.
+    // A reading without an Observed stamp has no known age.
     const unstamped =
       "Claude usage\nRoute: " + ROUTE + "\n5-hour:      [██████░░░░░░░░░░░░░░] 90% used";
     registered["claude-usage"].component({

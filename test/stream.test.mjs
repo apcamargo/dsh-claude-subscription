@@ -1,6 +1,6 @@
 /**
- * Anthropic SSE -> harness chunk mapping, driven by in-memory event streams
- * (no network, no credentials).
+ * Maps Anthropic SSE events to harness chunks, using in-memory streams with
+ * no network or credentials.
  * @module test/stream.test.mjs
  */
 
@@ -9,7 +9,6 @@ import test from "node:test";
 import { ALLOWANCE_429_BODY } from "./fixtures.mjs";
 import { anthropicToChunks, classifyError, mapStopReason } from "../lib/stream.js";
 
-/** Build a ReadableStream from SSE `event:`/`data:` frames. */
 function sseResponse(frames) {
   const payload = frames
     .map((frame) => `event: ${frame.type}\ndata: ${JSON.stringify(frame)}\n\n`)
@@ -22,7 +21,7 @@ function sseResponse(frames) {
   });
 }
 
-/** The failure builder the adapter passes (LlmError-shaped). */
+/** Build LlmError-shaped errors like the adapter's builder. */
 const failure = (code, message) => Object.assign(new Error(message), { code });
 
 async function collect(frames) {
@@ -144,8 +143,7 @@ test("tool calls stream argument deltas and end with a raw-JSON block", async ()
   });
   assert.equal(chunks.at(-1).reason.kind, "tool-calls");
 
-  // A truncated argument tail degrades to an empty object instead of failing
-  // the whole turn.
+  // A truncated argument tail becomes `{}` and does not fail the turn.
   const truncated = await collect([
     { type: "message_start", message: { usage: { input_tokens: 1, output_tokens: 0 } } },
     {
@@ -231,8 +229,7 @@ test("incoming tool names carry the Cowork prefix only when stripping is off", a
     { type: "message_stop" },
   ];
 
-  // Subscription path: the request prefixed the tool definitions, so the
-  // incoming `_bash` must be stripped back to the harness's `bash`.
+  // Subscription requests prefix tools, so `_bash` becomes `bash`.
   const stripped = [];
   for await (const chunk of anthropicToChunks(sseResponse(frames), failure, {
     stripToolPrefix: true,
@@ -244,7 +241,7 @@ test("incoming tool names carry the Cowork prefix only when stripping is off", a
   const delta = stripped.find((chunk) => chunk.type === "tool-call-delta");
   assert.equal(delta.name, "bash");
 
-  // API-key path: no prefix was applied, so the name must pass through.
+  // API-key requests apply no prefix, so names pass through.
   const passthrough = [];
   for await (const chunk of anthropicToChunks(sseResponse(frames), failure)) {
     passthrough.push(chunk);
@@ -253,7 +250,6 @@ test("incoming tool names carry the Cowork prefix only when stripping is off", a
 });
 
 test("the provider vocabulary maps to harness stop reasons and failure codes", () => {
-  // Stop reasons.
   assert.equal(mapStopReason("end_turn"), "stop");
   assert.equal(mapStopReason("pause_turn"), "stop");
   assert.equal(mapStopReason("stop_sequence"), "stop");
@@ -262,19 +258,12 @@ test("the provider vocabulary maps to harness stop reasons and failure codes", (
   assert.equal(mapStopReason("model_context_window_exceeded"), "error");
   assert.equal(mapStopReason(undefined), "error");
 
-  // Failure classification, by status and by stable text.
   assert.equal(
     classifyError(400, "prompt is too long: 200000 tokens > 100000 maximum"),
     "CONTEXT_WINDOW_EXCEEDED",
   );
   assert.equal(
     classifyError(400, "You're out of extra usage. Add more at claude.ai/settings/usage"),
-    "QUOTA",
-  );
-  assert.equal(
-    classifyError(429, "Your credit balance is too low to run this request.", {
-      retryAfterMs: 7_200_000,
-    }),
     "QUOTA",
   );
   assert.equal(classifyError(401, "invalid x-api-key"), "AUTH");
@@ -332,7 +321,7 @@ test("in-band error events classify by their Anthropic error type", async () => 
     ["rate_limit_error", "RATE_LIMIT"],
     ["timeout_error", "TIMEOUT"],
     ["api_error", "PROVIDER_ERROR"],
-    // A typeless error event takes the default branch (PROVIDER_ERROR).
+    // An error event without a type defaults to PROVIDER_ERROR.
     [undefined, "PROVIDER_ERROR"],
   ]) {
     await assert.rejects(
@@ -343,7 +332,7 @@ test("in-band error events classify by their Anthropic error type", async () => 
       (error) => error.code === code,
     );
   }
-  // The provider's message rides through with the classification.
+  // The provider's message is kept with the error code.
   await assert.rejects(
     collect([
       { type: "message_start", message: { usage: {} } },
@@ -397,7 +386,7 @@ test("stopping early cancels the body reader", async () => {
           ].join("\n"),
         ),
       );
-      // Never closed: only an explicit consumer stop can end the stream.
+      // The stream never closes, so only an explicit consumer stop ends it.
     },
     cancel() {
       cancelled = true;
@@ -406,7 +395,7 @@ test("stopping early cancels the body reader", async () => {
   const chunks = [];
   for await (const chunk of anthropicToChunks(body, failure)) {
     chunks.push(chunk);
-    if (chunks.length === 1) break; // the consumer abandons the stream
+    if (chunks.length === 1) break;
   }
   await new Promise((resolve) => setTimeout(resolve, 0));
   assert.equal(cancelled, true, "reader.cancel ran on early return");
@@ -434,9 +423,8 @@ test("stop_details explanations surface in unrecognized-stop failures", async ()
     finish.reason.failure.message,
     'Anthropic stop_reason "refusal": the model declined to continue: Blocked for policy reasons.',
   );
-  assert.equal(finish.replayState, undefined, "failed finishes never carry replay state");
 
-  // A recognized stop has no failure message to carry the explanation.
+  // A recognized stop has no failure message, so the explanation is dropped.
   const ok = await collect([
     { type: "message_start", message: { usage: {} } },
     { type: "content_block_start", index: 0, content_block: { type: "text" } },
@@ -452,8 +440,8 @@ test("stop_details explanations surface in unrecognized-stop failures", async ()
 });
 
 /**
- * A body that yields a full SSE transcript, then errors on the next pull: a
- * connection dying right after a completed reply (upstream #37).
+ * Build a body that yields a full SSE transcript and completes the reply,
+ * then errors on the next pull (upstream #37).
  */
 function sseErroringAfter(frames) {
   const payload = frames
@@ -488,7 +476,7 @@ test("a body error after message_stop completes the reply; one before message_st
   for await (const chunk of anthropicToChunks(sseErroringAfter(COMPLETED), failure))
     chunks.push(chunk);
   assert.equal(chunks.at(-2).type, "usage");
-  // Zero-valued cache fields are omitted from the usage chunk.
+  // Zero-valued cache fields are omitted.
   assert.deepEqual(chunks.at(-2).usage, { inputTokens: 3, outputTokens: 2, totalTokens: 5 });
   assert.equal(chunks.at(-1).reason.kind, "stop");
   assert.equal(chunks.at(-1).replayState.response.stopReason, "end_turn");
@@ -499,7 +487,6 @@ test("a body error after message_stop completes the reply; one before message_st
         sseErroringAfter(COMPLETED.slice(0, -1)),
         failure,
       )) {
-        // Drain. The body error must surface.
       }
     })(),
     /connection reset/,

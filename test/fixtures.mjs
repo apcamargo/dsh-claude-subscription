@@ -1,12 +1,10 @@
 /**
- * Fixtures pinned verbatim to observed provider responses, shared by the unit
- * tests, the integration tests, and scripts/verify-load.mjs.
+ * Verbatim provider responses for tests and scripts/verify-load.mjs.
  * @module test/fixtures
  */
 
 /**
- * Observed OAuth account-allowance 429 body shared by the unit, integration,
- * and mount-verification tests.
+ * The OAuth account-allowance 429 body from the API.
  * @type {string}
  */
 export const ALLOWANCE_429_BODY = JSON.stringify({

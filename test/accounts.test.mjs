@@ -25,12 +25,12 @@ test("planOf reads the plan from the profile, including plans it has never seen"
 });
 
 test("planOf prefers the server's plan_display_name and recognizes ultra tier tokens", () => {
-  // plan_display_name wins over the derived plan: only it names Ultra.
+  // plan_display_name wins over organization_type.
   assert.equal(
     planOf({ organization: { organization_type: "claude_max", plan_display_name: "Ultra" } }),
     "Ultra",
   );
-  // A blank display name is absent, so the derivation runs.
+  // Empty or whitespace-only names are ignored.
   assert.equal(
     planOf({ organization: { organization_type: "claude_pro", plan_display_name: "  " } }),
     "Pro",
@@ -69,8 +69,7 @@ test("one account is named by its plan; several add the email; a shared email ad
     "Claude subscription (c@x.com)",
   ]);
 
-  // A personal plan and a Team seat share the email: the organization is the
-  // only thing that tells the two headings apart.
+  // The organization name keeps shared-email labels distinct.
   const shared = buildRouteTable({
     accounts: [
       grant("claude-subscription-111111111111", {

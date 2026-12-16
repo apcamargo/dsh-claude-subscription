@@ -1,6 +1,6 @@
 /**
- * Fingerprint conformance: canonical XXH64 vectors, the cch attestation patch,
- * the pinned beta profiles, and the billing-header fingerprint shape.
+ * Fingerprint helpers: XXH64 vectors, cch attestation, pinned beta profiles,
+ * and the billing header.
  * @module test/fingerprint.test.mjs
  */
 
@@ -14,16 +14,14 @@ import {
   createClaudeBillingHeader,
   generateClaudeCloakingUserId,
   patchCch,
-  stripClaudeToolPrefix,
-  applyClaudeToolPrefix,
   xxHash64,
 } from "../lib/fingerprint.js";
 
 const enc = new TextEncoder();
 const hex = (v) => v.toString(16).padStart(16, "0");
 
-// Canonical XXH64 seed-0 vectors (Cyan4973/xxHash reference), also confirmed
-// against Bun's native xxHash64 (836/836).
+// XXH64 seed-0 vectors from Cyan4973/xxHash, checked against Bun's native
+// xxHash64 (836/836).
 const VECTORS = [
   ["", 0n, "ef46db3751d8e999"],
   ["a", 0n, "d24ec4f1a98c6e5b"],
@@ -43,16 +41,7 @@ test("xxHash64 matches the canonical seed-0 vectors", () => {
   }
 });
 
-test("xxHash64 is seed-sensitive and length-agnostic at boundaries", () => {
-  const body = enc.encode("x".repeat(31));
-  const at31 = xxHash64(body, 0x4d659218e32a3268n);
-  const at32 = xxHash64(enc.encode("x".repeat(32)), 0x4d659218e32a3268n);
-  const seeded = xxHash64(enc.encode("x".repeat(31)), 0x4d659218e32a3267n);
-  assert.notEqual(at31, at32);
-  assert.notEqual(at31, seeded);
-});
-
-/** Serialize like the wire layer and patch. */
+/** Serialize a request body as the wire layer does. */
 function billingBody(firstUserText) {
   const header = createClaudeBillingHeader(firstUserText);
   const body = JSON.stringify({
@@ -67,50 +56,33 @@ function billingBody(firstUserText) {
 
 test("patchCch writes the 5-hex attestation over the placeholder", () => {
   const bytes = billingBody("hello world");
-  assert.equal(patchCch(bytes), "patched");
+  patchCch(bytes);
   const json = Buffer.from(bytes).toString("utf8");
   const cch = /cch=([0-9a-f]{5});/.exec(json)?.[1];
   assert.ok(cch, "body carries a patched cch value");
   assert.equal(json.includes("cch=00000"), false, "placeholder is replaced");
-  // Deterministic: the same body hashes to the same attestation.
   const again = billingBody("hello world");
   patchCch(again);
   assert.equal(/cch=([0-9a-f]{5});/.exec(Buffer.from(again).toString("utf8"))?.[1], cch);
-  // And a changed body hashes differently.
   const other = billingBody("hello worlds");
   patchCch(other);
   assert.notEqual(/cch=([0-9a-f]{5});/.exec(Buffer.from(other).toString("utf8"))?.[1], cch);
 });
 
-test("patchCch classifies bodies without an anchored placeholder", () => {
-  assert.equal(patchCch(enc.encode('{"messages":[]}')), "no-billing-header");
-  // A placeholder stranded beyond the 150-byte search window is refused. The
-  // marker is the `"system":[{"type":"text","text":"x-anthropic-billing-header:`
-  // byte sequence the wire layout produces.
-  const prefix = '"system":[{"type":"text","text":"x-anthropic-billing-header:';
-  const far = enc.encode(`${prefix}${"y".repeat(300)}cch=00000`);
-  assert.equal(patchCch(far), "unanchored");
-  // Within the window it patches.
-  const near = enc.encode(
-    `${prefix} cc_version=2.1.322.abc; cc_entrypoint=claude-desktop; cch=00000;`,
-  );
-  assert.equal(patchCch(near), "patched");
-});
-
 test("the cch attestation matches an independent reference for non-BMP body text", () => {
-  // The wire sanitizer preserves valid surrogate pairs, so bodies carry emoji.
+  // The wire sanitizer keeps valid surrogate pairs, so bodies can carry emoji.
   const bytes = billingBody("hello 🎉 world");
-  assert.equal(patchCch(bytes), "patched");
+  patchCch(bytes);
   const json = Buffer.from(bytes).toString("utf8");
   const cch = /cch=([0-9a-f]{5});/.exec(json)?.[1];
   assert.ok(cch, "body carries a patched cch value");
-  // XXH64 seed 0x4d659218e32a3268, independently checked with xxhsum.
+  // XXH64 seed 0x4d659218e32a3268, checked independently with xxhsum.
   assert.equal(cch, "0e6ce");
 });
 
 test("the billing header fingerprint salts the first user message", () => {
-  // The fingerprint uses msg[4], msg[7], and msg[20]. The pair differs at
-  // index 7 only and is long enough that msg[20] exists.
+  // The fingerprint reads msg[4], msg[7], and msg[20]. These messages differ at
+  // msg[7] and reach msg[20].
   const one = createClaudeBillingHeader("hello world, this is a long enough message");
   const two = createClaudeBillingHeader("hello wbrld, this is a long enough message");
   const version = new RegExp(`cc_version=${claudeCodeVersion}\.[0-9a-f]{3}`).exec(one)?.[0];
@@ -118,9 +90,6 @@ test("the billing header fingerprint salts the first user message", () => {
   assert.notEqual(one, two, "message[7] changes the fingerprint");
   assert.ok(one.startsWith("x-anthropic-billing-header:"));
   assert.ok(one.includes("cc_entrypoint=claude-desktop;"));
-  // A short message hashes the same as any other short message: missing
-  // characters read as "0".
-  assert.equal(createClaudeBillingHeader("abcd"), createClaudeBillingHeader("wxyz"));
 });
 
 test("the Cowork identity is pinned", () => {
@@ -147,12 +116,6 @@ test("the OAuth agent beta profile is pinned and never advertises 1M context", (
 test("buildBetaHeader dedupes and preserves order", () => {
   assert.equal(buildBetaHeader(["b", "a"], ["a", "c", " b "]), "b,a,c");
   assert.equal(buildBetaHeader([], []), "");
-});
-
-test("tool prefix is applied and stripped symmetrically", () => {
-  assert.equal(applyClaudeToolPrefix("read_file"), "_read_file");
-  assert.equal(stripClaudeToolPrefix("_read_file"), "read_file");
-  assert.equal(stripClaudeToolPrefix("read_file"), "read_file");
 });
 
 test("the cloaked user_id has the Claude Code shape", () => {

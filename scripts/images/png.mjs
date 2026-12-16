@@ -1,7 +1,7 @@
 /**
- * Just enough PNG to trim a screenshot: 8-bit RGBA, no interlacing, which is what
- * a Chromium capture writes. No dependency: this repository has none and a docs
- * script must not be the first.
+ * Minimal PNG support for trimming screenshots. It handles 8-bit RGBA,
+ * non-interlaced images, as Chromium captures them. The plugin has no runtime
+ * dependencies, so this helper uses only Node built-ins.
  *
  * @module scripts/images/png
  */
@@ -10,7 +10,7 @@ import { deflateSync, inflateSync } from "node:zlib";
 
 const SIGNATURE = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
 
-/** The PNG chunk CRC, computed the same way the spec's sample code does. */
+/** CRC-32 table from the PNG spec. */
 const CRC_TABLE = (() => {
   const table = new Int32Array(256);
   for (let n = 0; n < 256; n++) {
@@ -27,7 +27,7 @@ function crc32(buffer) {
   return ~c >>> 0;
 }
 
-/** One chunk: length, type, payload, CRC over type+payload. */
+/** One chunk: length, type, payload, and a CRC over the type and payload. */
 function chunk(type, payload) {
   const length = Buffer.alloc(4);
   length.writeUInt32BE(payload.length);
@@ -37,7 +37,7 @@ function chunk(type, payload) {
   return Buffer.concat([length, body, crc]);
 }
 
-/** The five row filters the spec defines, applied to one scanline. */
+/** Apply one of the spec's five row filters to a scanline. */
 function unfilter(filter, line, previous, stride, bpp) {
   const out = Buffer.alloc(stride);
   for (let x = 0; x < stride; x++) {
@@ -115,12 +115,12 @@ export function encode(image) {
   const header = Buffer.alloc(13);
   header.writeUInt32BE(image.width, 0);
   header.writeUInt32BE(image.height, 4);
-  header[8] = 8; // bit depth
+  header[8] = 8; // 8-bit
   header[9] = 6; // RGBA
   const stride = image.width * 4;
   const raw = Buffer.alloc((stride + 1) * image.height);
   for (let y = 0; y < image.height; y++) {
-    raw[y * (stride + 1)] = 0; // filter: none
+    raw[y * (stride + 1)] = 0; // no filter
     image.data.copy(raw, y * (stride + 1) + 1, y * stride, (y + 1) * stride);
   }
   return Buffer.concat([
@@ -132,8 +132,8 @@ export function encode(image) {
 }
 
 /**
- * The box of everything above `threshold` alpha: the cards, their shadows'
- * visible edge, and nothing else. Undefined for a fully transparent image.
+ * Return the bounding box of pixels with alpha above `threshold`, or undefined
+ * if the image is fully transparent.
  * @param {{ width: number, height: number, data: Buffer }} image
  * @param {number} threshold 0-255
  */

@@ -1,6 +1,6 @@
 /**
- * Plan-usage queries and rendering for /claude-usage, driven entirely by an
- * injected fetch implementation (no network, no credentials).
+ * Plan usage queries and rendering for `/claude-usage`, with injected fetch
+ * and no network or credentials.
  * @module test/usage.test.mjs
  */
 
@@ -8,7 +8,6 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { coworkUserAgent } from "../lib/fingerprint.js";
 import {
-  collectWindows,
   createUsageEngine,
   fetchPlan,
   fetchUsage,
@@ -18,7 +17,6 @@ import {
   usageSnapshot,
 } from "../lib/usage.js";
 
-/** A JSON Response the way the real endpoints answer. */
 function jsonResponse(payload, status = 200) {
   return new Response(JSON.stringify(payload), {
     status,
@@ -26,12 +24,11 @@ function jsonResponse(payload, status = 200) {
   });
 }
 
-/** The rendered line for one window label. */
 function windowLine(lines, label) {
   return lines.find((line) => line.startsWith(`${label}:`));
 }
 
-// ---- request surface --------------------------------------------------------
+// ---- request headers ----
 
 test("fetchUsage GETs the usage endpoint with the plan-request headers", async () => {
   const observed = {};
@@ -45,16 +42,18 @@ test("fetchUsage GETs the usage endpoint with the plan-request headers", async (
   });
   assert.deepEqual(data, payload);
   assert.equal(observed.url, "https://api.anthropic.com/api/oauth/usage");
-  assert.equal(observed.init.method, undefined, "GET is the fetch default");
+  assert.ok(
+    observed.init.method === undefined || observed.init.method === "GET",
+    "the usage request is a GET",
+  );
   assert.ok(observed.init.signal, "the request carries a signal");
-  // The full header contract rides on the same request.
   assert.equal(observed.init.headers.Authorization, "Bearer sk-ant-oat01-example");
   assert.equal(observed.init.headers["anthropic-beta"], "oauth-2025-04-20");
   assert.equal(observed.init.headers["User-Agent"], coworkUserAgent);
   assert.equal(observed.init.headers.Accept, "application/json");
 });
 
-// ---- fetchUsage error mapping ----------------------------------------------
+// ---- fetchUsage errors ----
 
 test("fetchUsage maps failures onto readable messages", async () => {
   await assert.rejects(
@@ -122,7 +121,7 @@ test("fetchUsage maps failures onto readable messages", async () => {
   );
 });
 
-// ---- fetchPlan --------------------------------------------------------------
+// ---- fetchPlan ----
 
 test("fetchPlan renders the plan from the profile", async () => {
   assert.equal(
@@ -140,7 +139,7 @@ test("fetchPlan renders the plan from the profile", async () => {
     ),
     "Plan: Max",
   );
-  // An unusable organization_type falls back to scanning the tier tokens.
+  // When organization_type is unusable, the plan falls back to tier tokens.
   assert.equal(
     await fetchPlan(
       {},
@@ -187,7 +186,7 @@ test("fetchPlan degrades to an unavailable line instead of throwing", async () =
   );
 });
 
-// ---- formatUsage ------------------------------------------------------------
+// ---- formatUsage ----
 
 test("formatUsage renders the quota windows, flat keys, and extra usage in rank order", () => {
   const lines = formatUsage({
@@ -201,7 +200,7 @@ test("formatUsage renders the quota windows, flat keys, and extra usage in rank 
         scope: { model: { display_name: "Fable" } },
       },
     ],
-    // Flat keys dedupe against `limits[]` windows: first writer wins.
+    // Flat keys skip rows covered by `limits[]`. The first writer wins.
     five_hour: { utilization: 99 },
     iguana_necktie: { utilization: 30 },
     extra_usage: {
@@ -225,8 +224,7 @@ test("formatUsage renders the quota windows, flat keys, and extra usage in rank 
     /\[██░░░░░░░░░░░░░░░░░░\] 8% used · enabled · spent 2\.50 USD · monthly cap 10\.00 USD/,
   );
 
-  // The flat keys (a payload without `limits[]`) map onto the same labels,
-  // in rank order.
+  // Without `limits[]`, flat keys get the same labels in rank order.
   const legacy = formatUsage({
     five_hour: { utilization: 10 },
     seven_day: { utilization: 20 },
@@ -239,7 +237,8 @@ test("formatUsage renders the quota windows, flat keys, and extra usage in rank 
 });
 
 test("a plan without a session window reports no 5-hour row", () => {
-  // A verified Ultra account: weekly windows, no five_hour / session limit.
+  // A verified Ultra account reports weekly windows and no `five_hour` or
+  // session limits.
   const payload = {
     limits: [{ kind: "weekly", group: "weekly", percent: 23 }],
     five_hour: null,
@@ -277,7 +276,7 @@ test("scoped weeklies name their model and surface", () => {
   });
   assert.match(windowLine(lines, "Weekly (Fable only · Claude Code)"), /5% used/);
 
-  // A scoped weekly with no reported value reads as unused, not missing.
+  // A scoped weekly with no reported value shows as unused, not missing.
   const unused = formatUsage({
     limits: [
       {
@@ -290,7 +289,7 @@ test("scoped weeklies name their model and surface", () => {
   });
   assert.match(windowLine(unused, "Weekly (Fable only)"), /\[░░░░░░░░░░░░░░░░░░░░\] 0% used/);
 
-  // A model-less scoped weekly says so.
+  // A scoped weekly without a model is labeled "(model only)".
   const modelOnly = formatUsage({
     limits: [{ kind: "weekly_scoped", group: "weekly", percent: 3 }],
   });
@@ -355,8 +354,8 @@ test("the usage bar clamps but the reported percent does not", () => {
 });
 
 test("a disabled extra-usage pool renders no row, while spend still reports", () => {
-  // "disabled" is a setting, not a reading: an account that never opted in
-  // carries no row at all, and a zero utilization does not resurrect one.
+  // `disabled` is a setting, not usage. A never-enabled account gets no row,
+  // even at zero utilization.
   for (const extra_usage of [{ is_enabled: false }, { is_enabled: false, utilization: 0 }]) {
     assert.deepEqual(
       formatUsage({ five_hour: { utilization: 1 }, extra_usage }).filter((line) =>
@@ -365,9 +364,9 @@ test("a disabled extra-usage pool renders no row, while spend still reports", ()
       [],
     );
   }
-  // A pool that reports no flag still says so: the payload named one.
+  // Without the flag, `extra_usage` reports an unknown status.
   assert.match(windowLine(formatUsage({ extra_usage: {} }), "Extra usage"), /status unknown$/);
-  // Money that already landed is never hidden by switching the pool off.
+  // Recorded spend still shows when the pool is disabled.
   assert.match(
     windowLine(
       formatUsage({ extra_usage: { is_enabled: false, used_credits: 250, currency: "USD" } }),
@@ -407,7 +406,7 @@ test("formatUsage never throws on malformed payloads", () => {
   );
 });
 
-// ---- the composer indicator's snapshot --------------------------------------
+// ---- composer indicator snapshot ----
 
 const ENGINE_PAYLOAD = {
   usage: {
@@ -446,8 +445,8 @@ test("usageSnapshot shapes the payload with epochs and explicit nulls", () => {
     "the ISO stamp becomes an epoch",
   );
   assert.equal(snapshot.windows[1].resetsAt, undefined, "no resets_at stays absent, not NaN");
-  // The explicit nulls are the merge contract: an omitted key would let the
-  // previous fetch's value linger in the settings document forever.
+  // The snapshot includes explicit nulls because the settings merge replaces
+  // values by key. An omitted key keeps the previous fetch's value forever.
   assert.equal(
     snapshot.extra,
     "[██░░░░░░░░░░░░░░░░░░] 8% used · enabled · spent 2.50 USD · monthly cap 10.00 USD",
@@ -460,58 +459,25 @@ test("usageSnapshot shapes the payload with epochs and explicit nulls", () => {
     extra: null,
   });
   assert.equal(usageSnapshot("junk", ENGINE_PAYLOAD.profile, 1), undefined);
-  // The shared window core keeps the wire's ISO stamp verbatim. The snapshot
-  // converts it on the way out.
-  const windows = collectWindows(ENGINE_PAYLOAD.usage);
-  assert.equal(windows[0].resetsAt, "2026-10-30T20:00:00.000Z");
-  assert.equal(windows[1].resetsAt, undefined);
 });
 
-test("usageOp writes on content change and skips no-news fetches", () => {
+test("usageOp targets the account's path and treats extra nulls as content", () => {
   const snapshot = usageSnapshot(ENGINE_PAYLOAD.usage, ENGINE_PAYLOAD.profile, 5000);
-  // A never-published section always writes.
-  const fresh = usageOp(snapshot, undefined, ROUTE);
-  assert.equal(fresh?.op, "set");
-  assert.deepEqual(
-    fresh?.path,
-    ["usage", "snapshots", ROUTE],
-    "the unprefixed account's snapshot lives at usage.snapshots.<route>",
-  );
-  // An identity-hashed account publishes under its own route.
+  // An account with a hashed identity publishes under its own route.
   const other = usageOp(snapshot, undefined, "claude-subscription-222222222222");
   assert.deepEqual(other?.path, ["usage", "snapshots", "claude-subscription-222222222222"]);
-  assert.equal(fresh?.value.observedAt, 5000);
-  // The identical snapshot writes nothing…
-  const stored = JSON.parse(JSON.stringify(snapshot));
-  assert.equal(usageOp(snapshot, stored, ROUTE), undefined);
-  // …and so does a refetch whose only movement is the observation clock.
-  // Content is what the indicator shows. The countdowns recompute client-side.
-  const later = { ...stored, observedAt: stored.observedAt + 60_000 };
-  assert.equal(usageOp(later, stored, ROUTE), undefined);
-  // Moved content writes, carrying the full next snapshot.
-  const moved = JSON.parse(JSON.stringify(snapshot));
-  moved.windows[0].percent = 43;
-  const op = usageOp(moved, stored, ROUTE);
-  assert.equal(op?.op, "set");
-  assert.deepEqual(op?.value.windows[0], {
-    label: "5-hour",
-    percent: 43,
-    resetsAt: stored.windows[0].resetsAt,
-  });
-  // Stored junk reads as absent, and plan/extra nulls are content too.
+  // Stored junk is treated as absent. An `extra` null compares as a value.
   assert.equal(usageOp(snapshot, "junk", ROUTE)?.op, "set");
   const cleared = { ...snapshot, extra: null };
   assert.equal(usageOp({ ...snapshot, extra: "disabled" }, cleared, ROUTE)?.op, "set");
 });
 
-// ---- the engine -------------------------------------------------------------
+// ---- refresh engine ----
 
 /**
- * The engine's harness: a verify-load-shaped settings double, a credential
- * stub, and a controllable fetch that honors abort signals like the real
- * fetch. The fetch counter tracks refresh rounds (usage-endpoint calls. The
- * profile call rides the same round). `minIntervalMs`/`retryBaseMs` default
- * to 0 so tests run on immediate timers.
+ * Build an engine harness with a verify-load-like settings service, a
+ * credential stub, and abort-aware fetch. The counter advances once per usage
+ * round, including the profile call.
  */
 function engineHarness({
   payload = ENGINE_PAYLOAD,
@@ -520,6 +486,7 @@ function engineHarness({
   minIntervalMs = 0,
   retryBaseMs = 0,
   mutate,
+  fetchImpl: customFetch,
 } = {}) {
   const sections = new Map();
   const mutates = [];
@@ -539,14 +506,14 @@ function engineHarness({
       }),
   };
   let fetchCalls = 0;
-  const fetchImpl = async (url, init) => {
+  const fetchImpl = customFetch ?? (async (url, init) => {
     if (init?.signal?.aborted) throw new Error("This operation was aborted");
     const target = String(url);
     if (target !== "https://api.anthropic.com/api/oauth/usage")
       return jsonResponse(payload.profile);
     fetchCalls += 1;
     return jsonResponse(payload.usage);
-  };
+  });
   const debugs = [];
   const engine = createUsageEngine({
     grants: grants ?? { resolve: async () => credential },
@@ -558,10 +525,9 @@ function engineHarness({
     retryBaseMs,
     fetchImpl,
   });
-  return { engine, mutates, sections, debugs, fetchCalls: () => fetchCalls };
+  return { engine, mutates, debugs, fetchCalls: () => fetchCalls };
 }
 
-/** The account route these engine tests serve. */
 const ROUTE = "claude-subscription-111111111111";
 
 const settle = (ms = 30) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -578,12 +544,11 @@ test("the engine publishes changed content and skips no-news refetches", async (
   assert.ok(Number.isFinite(call.ops[0].value.observedAt));
   assert.equal(call.ops[0].value.plan, "Max");
   assert.equal(call.ops[0].value.windows[0].percent, 42);
-  // A refetch with unchanged content writes nothing.
   engine.requestRefresh(ROUTE);
   await settle();
   assert.equal(mutates.length, 1, "content, not the observation clock, moves the document");
 
-  // Moved content publishes the full snapshot again, not a delta.
+  // A content change republishes the whole snapshot, not only the changed window.
   payload.usage.limits[0].percent = 43;
   engine.requestRefresh(ROUTE);
   await settle();
@@ -646,7 +611,7 @@ test("a refusing settings write retries, and an exhaustively refused one stays c
   await settle(60);
   assert.equal(retried.length, 1, "the retried publish lands once the refusal passes");
 
-  // A service that never recovers logs and stands down instead of throwing.
+  // If the settings service keeps refusing, it logs once and stops retrying.
   const givingUp = engineHarness({
     mutate: async () => {
       throw new Error("no longer configurable");
@@ -667,14 +632,13 @@ test("triggers coalesce to one fetch per interval, and dispose withdraws the res
   await settle(40);
   assert.equal(fetchCalls(), 1, "a trigger storm is one fetch");
   assert.equal(mutates.length, 1);
-  // A trigger inside the cooldown schedules, not fetches. The floor passes
-  // and exactly one more fetch runs.
+  // A trigger during cooldown schedules one fetch for when it ends.
   engine.requestRefresh(ROUTE);
   await settle(40);
   assert.equal(fetchCalls(), 1, "the cooldown holds");
   await settle(250);
   assert.equal(fetchCalls(), 2, "the scheduled refresh fires when the floor passes");
-  // Disposal clears a pending cooldown timer. Nothing fetches after it.
+  // Disposal clears the pending timer, so nothing fetches afterward.
   engine.requestRefresh(ROUTE);
   engine.dispose();
   await settle(280);
@@ -682,16 +646,33 @@ test("triggers coalesce to one fetch per interval, and dispose withdraws the res
 });
 
 test("an immediate request overrides the cooldown wait, but never an in-flight fetch", async () => {
-  const { engine, fetchCalls } = engineHarness({ minIntervalMs: 500 });
-  engine.requestRefresh(ROUTE);
-  await settle(40);
-  assert.equal(fetchCalls(), 1);
+  let release;
+  const gate = new Promise((resolve) => {
+    release = resolve;
+  });
+  let usageCalls = 0;
+  const { engine } = engineHarness({
+    minIntervalMs: 500,
+    fetchImpl: async (url) => {
+      if (!String(url).endsWith("/usage")) return jsonResponse(ENGINE_PAYLOAD.profile);
+      usageCalls += 1;
+      if (usageCalls === 1) await gate;
+      return jsonResponse(ENGINE_PAYLOAD.usage);
+    },
+  });
   engine.requestRefresh(ROUTE);
   await settle(20);
-  assert.equal(fetchCalls(), 1, "the plain trigger waits out the floor");
+  assert.equal(usageCalls, 1);
+  engine.requestRefresh(ROUTE);
   engine.requestRefresh(ROUTE, { immediate: true });
-  await settle(40);
-  assert.equal(fetchCalls(), 2, "a model selection fetches right away");
+  await settle(20);
+  assert.equal(usageCalls, 1, "an immediate trigger does not overlap the in-flight fetch");
+  release();
+  await settle(20);
+  assert.equal(usageCalls, 1, "the immediate request does not refetch after the in-flight result");
+  engine.requestRefresh(ROUTE, { immediate: true });
+  await settle(20);
+  assert.equal(usageCalls, 2, "a later immediate request bypasses the cooldown");
   engine.dispose();
 });
 
@@ -699,7 +680,7 @@ test("each account fetches, cools down and publishes on its own", async () => {
   const routeA = ROUTE;
   const routeB = "claude-subscription-222222222222";
   const { engine, mutates, fetchCalls } = engineHarness({ minIntervalMs: 200 });
-  // Two accounts in the same tick are two fetches: the floor is per account.
+  // The minimum interval is per account, so two accounts in one tick both fetch.
   engine.requestRefresh(routeA);
   engine.requestRefresh(routeB);
   await settle(40);
@@ -708,8 +689,7 @@ test("each account fetches, cools down and publishes on its own", async () => {
     mutates.map((call) => call.ops[0].path.at(-1)),
     [routeA, routeB],
   );
-  // A second trigger for A inside A's cooldown schedules. B's floor is
-  // independent of A's.
+  // Both trigger again during cooldown, scheduling one fetch each.
   engine.requestRefresh(routeB);
   engine.requestRefresh(routeA);
   await settle(40);
@@ -736,9 +716,9 @@ test("clear drops an account's snapshot and stays a no-op when absent", async ()
 });
 
 test("clear withdraws a scheduled refresh, and a re-login publishes again", async () => {
-  // Sign-out order: the record change fires requestRefresh (scheduling a
-  // fetch), then the command clears the snapshot. The scheduled run must stay
-  // silent: no empty snapshot re-published after the clear.
+  // On sign-out, the credential record change schedules a fetch via
+  // requestRefresh. The command then clears the snapshot. That run must stay
+  // silent and not republish an empty snapshot.
   let credential;
   const grants = { resolve: async () => credential };
   const { engine, mutates, fetchCalls } = engineHarness({ minIntervalMs: 100, grants });
@@ -748,7 +728,7 @@ test("clear withdraws a scheduled refresh, and a re-login publishes again", asyn
   await settle(200);
   assert.equal(fetchCalls(), 0, "the withdrawn timer never runs");
   assert.equal(mutates.length, 0, "no empty snapshot is re-published after the clear");
-  // A later sign-in clears the suppression on the OAuth path and publishes.
+  // A later OAuth sign-in lifts suppression and publishes again.
   credential = { oauth: true, apiKey: "sk-ant-oat01-engine" };
   engine.requestRefresh(route);
   await settle(200);
@@ -759,9 +739,8 @@ test("clear withdraws a scheduled refresh, and a re-login publishes again", asyn
 });
 
 test("a clear during an in-flight fetch suppresses the completed publish", async () => {
-  // Logout can land while the usage endpoints are still answering. The
-  // snapshot that arrives afterwards belongs to a removed account and must
-  // not resurrect usage.snapshots.<route>; a later sign-in must still publish.
+  // Logout can race the usage endpoints. A later-completing fetch must not
+  // restore `usage.snapshots.<route>`. A later sign-in must still publish.
   const route = "claude-subscription-111111111111";
   const sections = new Map();
   const mutates = [];
@@ -801,8 +780,8 @@ test("a clear during an in-flight fetch suppresses the completed publish", async
     },
   });
   engine.requestRefresh(route);
-  await settle(20); // the usage fetch is parked in flight
-  await engine.clear(route); // the account is removed (logout) mid-fetch
+  await settle(20); // let the usage fetch park in flight
+  await engine.clear(route); // logout while the fetch is in flight
   releaseFetch();
   await settle(60);
   assert.equal(usageCalls, 1, "the parked fetch ran");
@@ -811,7 +790,7 @@ test("a clear during an in-flight fetch suppresses the completed publish", async
     false,
     "the completed fetch publishes nothing after the account was cleared",
   );
-  // A later sign-in on the same route starts a new generation and publishes.
+  // A later sign-in starts a new generation and publishes the snapshot.
   engine.requestRefresh(route);
   await settle(40);
   assert.equal(usageCalls, 2, "the re-signed-in route fetches again");
@@ -821,8 +800,8 @@ test("a clear during an in-flight fetch suppresses the completed publish", async
 
 test("an aborted lifecycle stops the refresh quietly", async () => {
   const controller = new AbortController();
-  const sections = new Map();
   let fetchCalls = 0;
+  let sawAborted = false;
   const engine = createUsageEngine({
     grants: { resolve: async () => ({ oauth: true, apiKey: "sk-ant-oat01-engine" }) },
     debug: () => {},
@@ -831,7 +810,10 @@ test("an aborted lifecycle stops the refresh quietly", async () => {
     signal: controller.signal,
     minIntervalMs: 0,
     fetchImpl: async (_url, init) => {
-      if (init?.signal?.aborted) throw new Error("This operation was aborted");
+      if (init?.signal?.aborted) {
+        sawAborted = true;
+        throw new Error("This operation was aborted");
+      }
       fetchCalls += 1;
       return jsonResponse(ENGINE_PAYLOAD.usage);
     },
@@ -839,6 +821,6 @@ test("an aborted lifecycle stops the refresh quietly", async () => {
   controller.abort();
   engine.requestRefresh(ROUTE);
   await settle(30);
+  assert.equal(sawAborted, true, "the request carries the aborted lifecycle signal");
   assert.equal(fetchCalls, 0, "the aborted signal kills the request before it fetches");
-  void sections;
 });

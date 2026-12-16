@@ -1,13 +1,13 @@
 /**
- * The `/claude-account` and `/claude-usage` result cards, one chat's width
- * apart, as the transcript stacks them.
+ * The `/claude-account` and `/claude-usage` result cards stacked as in the
+ * transcript, 24px apart at 680px wide.
  *
  * @module scripts/images/command-cards
  */
 
 import { MOCK, SHADOW, SPARK_PATH, page } from "./kit.mjs";
 
-/** Deleted at hand-off: the cards are 680px wide, 24px apart, one shadow. */
+/** Demo-only spacing and shadow. */
 const DEMO = `
 .mock { display: grid; gap: 24px; width: 680px; }
 .mock .dsh-cs-uroot { box-shadow: ${SHADOW}; }

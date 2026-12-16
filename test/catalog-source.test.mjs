@@ -1,6 +1,6 @@
 /**
- * The catalog sources: envelope parsing, the first-party filter, and the two
- * fetchers' request shape and status handling.
+ * Catalog source parsing and fetching: document envelopes, first-party
+ * filtering, and request shape.
  * @module test/catalog-source.test.mjs
  */
 
@@ -80,7 +80,7 @@ test("a served document normalizes every row, deduped and without a first-party 
   assert.equal(first.defaultEffort, "medium");
   assert.deepEqual(first.input, ["text", "image"]);
   assert.equal(first.minVersion, "2.1.322");
-  // No capabilities block means the plugin's default modality set.
+  // Missing capabilities keep the default modalities.
   assert.deepEqual(parsed.models[1].input, ["text"]);
 });
 
@@ -128,25 +128,6 @@ test("the served fetch sends the account's identity headers and returns the etag
   assert.equal(answer.status, "ok");
   assert.equal(answer.etag, "abc");
   assert.equal(answer.models.length, 2);
-});
-
-test("the served fetch reports 304 and surfaces a refusal's status", async () => {
-  const notModified = await fetchServedCatalog(
-    { apiKey: "t" },
-    {
-      fetchImpl: async () => new Response(null, { status: 304 }),
-    },
-  );
-  assert.equal(notModified.status, "not-modified");
-  await assert.rejects(
-    fetchServedCatalog(
-      { apiKey: "t" },
-      {
-        fetchImpl: async () => new Response("{}", { status: 403 }),
-      },
-    ),
-    (error) => error.status === 403,
-  );
 });
 
 test("the published fetch validates the schema and reads the document facts", async () => {

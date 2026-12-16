@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
- * Regenerates the README figures into images/: one PNG per figure per theme,
- * rendered by headless Chromium at 2x from the plugin's own stylesheet, then
- * trimmed to the figure plus a 24px margin.
+ * Regenerate the README figures in images/: one PNG per figure and theme, rendered
+ * by headless Chromium at 2x from the plugin stylesheet and trimmed to a 24px
+ * margin.
  *
  *   npm run images                 # every figure
  *   npm run images -- indicator    # one figure, by slug
@@ -24,9 +24,9 @@ import * as modelsCard from "./models-card.mjs";
 
 const FIGURES = [commandCards, indicator, modelsCard];
 const THEMES = ["light", "dark"];
-/** 24 CSS pixels of clear space around the figure, at the 2x capture scale. */
+/** 24 CSS px of clear space around each figure at the 2x capture scale. */
 const MARGIN = 48;
-/** Capture scale: 2x pixels for a 1x layout, so text stays sharp on retina. */
+/** The 2x capture scale keeps text sharp on retina displays. */
 const SCALE = 2;
 
 const outDir = new URL("../../images/", import.meta.url);

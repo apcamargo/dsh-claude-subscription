@@ -1,6 +1,6 @@
 /**
- * Finding a headless Chromium. The figures are photographs of the real card, so
- * they are rendered by the same engine the app runs on, not described.
+ * Find a headless Chromium for the README screenshots, rendered with the app's
+ * engine.
  *
  * @module scripts/images/browser
  */
@@ -9,7 +9,7 @@ import { existsSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-/** The Playwright browser caches, newest install first. */
+/** Playwright headless shells in platform browser caches. */
 function playwrightShells() {
   const roots = [
     join(homedir(), "Library/Caches/ms-playwright"),
@@ -39,8 +39,8 @@ function playwrightShells() {
 }
 
 /**
- * A headless browser and the flags it needs. `CHROME` overrides the search, so a
- * plain Chrome install works too.
+ * Find a headless browser and its flags. `CHROME` overrides the search and
+ * accepts a plain Chrome install.
  * @returns {{ path: string, flags: string[] }}
  */
 export function findBrowser() {

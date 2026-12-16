@@ -1,7 +1,6 @@
 /**
- * The runtime catalog mapping: fetched entries to servable specs, saved-list
- * resolution, behaviour heuristics, and the harness projection. A route serves
- * its reading.
+ * Runtime catalog mapping, saved-list resolution, behavior heuristics, and
+ * harness projection. Each route reads the catalog separately.
  * @module test/catalog.test.mjs
  */
 
@@ -77,7 +76,6 @@ test("a row without a ladder gets one only when its family predates adaptive thi
   assert.deepEqual(supportedLevels(entryToSpec({ id: "claude-opus-6" })), []);
   assert.equal(entryToSpec(haiku).contextWindow, 200_000);
   assert.deepEqual(entryToSpec(haiku).input, ["text"]);
-  // An entry that discloses nothing falls back to the neutral defaults.
   const bare = entryToSpec({ id: "claude-haiku-4-9" });
   assert.equal(bare.contextWindow, DEFAULT_CONTEXT_WINDOW);
   assert.equal(bare.maxTokens, DEFAULT_MAX_TOKENS);
@@ -91,7 +89,6 @@ test("a saved list replaces the reading and inherits its values", () => {
   assert.equal(spec.maxTokens, 100_000);
   assert.deepEqual(supportedLevels(spec), ["low", "medium", "high", "xhigh", "max"]);
   assert.equal(spec.defaultEffort, "medium");
-  // Explicit configured fields win.
   const [overridden] = resolveCatalog(
     [{ id: "claude-opus-5-5", name: "Mine", contextWindow: 500_000, maxTokens: 32_000 }],
     available,
@@ -99,7 +96,6 @@ test("a saved list replaces the reading and inherits its values", () => {
   assert.equal(overridden.name, "Mine");
   assert.equal(overridden.contextWindow, 500_000);
   assert.equal(overridden.maxTokens, 32_000);
-  // An id the reading does not carry still resolves, with neutral defaults.
   const [future] = resolveCatalog([{ id: "future-claude" }], available);
   assert.equal(future.contextWindow, DEFAULT_CONTEXT_WINDOW);
   assert.equal(future.maxTokens, DEFAULT_MAX_TOKENS);
@@ -118,7 +114,6 @@ test("a configured list is authoritative for the request layer; the reading othe
     specForRequest(available, [{ id: "claude-opus-4-5" }], "claude-opus-4-5").id,
     "claude-opus-4-5",
   );
-  // No reading at all: nothing is servable in default mode.
   assert.equal(specForRequest([], undefined, "claude-opus-5-5"), undefined);
 });
 
@@ -227,6 +222,6 @@ test("the wire behaviour follows the family generation", () => {
   assert.equal(behaviorFor("claude-opus-6").hideOff, true);
   assert.equal(behaviorFor("claude-haiku-4-9").compat.supportsTemperature, undefined);
   assert.equal(behaviorFor("claude-haiku-4-9").hideOff, false);
-  // No system-prompt capability is invented for a model the catalog lists.
+  // Listing a model does not add a system-prompt capability.
   assert.equal(entryToSpec({ id: "claude-opus-5-5" }).systemPromptUpdate, undefined);
 });

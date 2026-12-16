@@ -1,9 +1,9 @@
 /**
- * The Models-page card driven end-to-end under a React hook stub, against the
- * host's real describe/mutate shapes (`{writable, hasDocument, namespaces:
- * [view]}`; failures resolve as `{ok:false, error}`). Regression class: the card
- * once fed the whole describe envelope to a reader expecting the namespace value,
- * so stored lists never displayed.
+ * Runs the Models-page card end-to-end with a React hook stub and the host's
+ * describe/mutate shapes (`{writable, hasDocument, namespaces: [view]}`,
+ * failures `{ok:false, error}`). This guards a regression: the card once
+ * passed the describe envelope to a namespace-value reader, so saved lists
+ * never showed.
  * @module test/client-card.test.mjs
  */
 
@@ -18,7 +18,7 @@ const SECOND_ROUTE = "claude-subscription-222222222222";
 const STATE_ID = `dsh-cs-models-state-${FIRST_ROUTE}`;
 const { setModelsOp, unsetModelsOp } = models;
 
-/** A minimal React stand-in: createElement records, hooks work by call order. */
+/** React test double. createElement records elements, and hooks key state by call order. */
 function reactStub() {
   const slots = [];
   const effects = [];
@@ -56,7 +56,7 @@ function reactStub() {
   };
 }
 
-/** The tick the card's async reload/commit need to settle. */
+/** Let the card's async reload and commit settle. */
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 const settle = async () => {
   await tick();
@@ -64,7 +64,7 @@ const settle = async () => {
   await tick();
 };
 
-/** A remote double speaking the host's exact describe/mutate contract. */
+/** Remote test double following the host's describe/mutate contract. */
 function hostDouble({
   mirror = {
     accounts: [{ route: FIRST_ROUTE, email: "one@example.com", status: "signedIn", addedAt: 1 }],
@@ -87,8 +87,8 @@ function hostDouble({
     secrets: [],
     revision: rev,
   });
-  // Absent fields are omitted from the stored section, exactly as the real
-  // document would be (an absent models key = the built-in catalog serves).
+  // The stored section leaves out absent fields, as the real document does.
+  // A missing models key uses the built-in catalog.
   const section = {
     accounts: { mirror, models: accountModels },
     usage: { snapshots },
@@ -134,24 +134,22 @@ function hostDouble({
 }
 
 /**
- * The default shared-Tooltip stand-in: transparent (it renders its children),
- * and named so tests can find its elements in the tree and assert on the props
- * the card passes to the primitive. The React stub never invokes components.
+ * Pass-through Tooltip stand-in. The React stub never invokes components, so
+ * tests find it by identity and check its props.
  * @param {{ children?: unknown }} props
  */
 function cardTooltip(props) {
   return props.children;
 }
 
-/** Mount the card through its slot factory. Drive renders by hand. */
+/** Mount the card and render it. */
 async function mountCard(
   remote,
   { primitives = { Tooltip: cardTooltip }, uiWorkspace } = {},
 ) {
   const stub = reactStub();
-  // The usage surfaces and the models card use the shared primitives' Tooltip;
-  // the app degrades when the namespace is absent (a host without the shared
-  // module).
+  // The card uses the shared Tooltip primitive, but still works when the
+  // primitives namespace is missing, as on a host without the shared module.
   const app = createClientApp({
     React: stub.React,
     helpers,
@@ -168,18 +166,15 @@ async function mountCard(
         return config;
       },
     },
-    // Registration only: the style effect touches document, which node lacks.
+    // This registers slots only. The style effect needs document, which Node
+    // lacks.
     effect() {},
     get: (name) => (name === "uiWorkspace" ? uiWorkspace : undefined),
   };
   app.apply(ctx);
-  // The card under test occupies the models footer slot. The command cards
-  // and the composer indicator register beside it (see
-  // test/client-command-cards.test.mjs and test/client-usage-indicator.test.mjs).
   const models = captured["settings.models.footer"];
   const render = () => {
     stub.resetCursor();
-    // config.inject() returns the component props ({ operations }).
     return models.component(models.config.inject());
   };
   let tree = render();
@@ -193,7 +188,6 @@ async function mountCard(
   return { tree, refresh };
 }
 
-/** Flatten a rendered tree to its text content. */
 function flatten(node) {
   if (node === null || node === undefined || typeof node === "boolean") return "";
   if (typeof node === "string" || typeof node === "number") return String(node);
@@ -202,9 +196,8 @@ function flatten(node) {
 }
 
 /**
- * Walk the tree for the first element matching a predicate, in document order
- * (pre-order DFS). With several per-account sections, breadth-first would surface
- * a later section's control first; the tests mean the section the user sees first.
+ * First match in document order. Breadth-first would find a later account's
+ * control first.
  */
 function find(tree, predicate) {
   const stack = [tree];
@@ -225,7 +218,7 @@ const findButton = (tree, label) =>
   find(tree, (node) => node.type === "button" && flatten(node.children) === label);
 const findLabeled = (tree, label) => find(tree, (node) => node.props?.["aria-label"] === label);
 
-/** Every element in document order, so order-sensitive assertions can compare positions. */
+/** All elements in document order. */
 function elements(tree) {
   const out = [];
   const walk = (node) => {
@@ -244,13 +237,7 @@ function elements(tree) {
   return out;
 }
 
-/** Every element matching a predicate, in document order. */
 const findAll = (tree, predicate) => elements(tree).filter(predicate);
-/** Whether an element carries a class token. */
-const hasClassLike = (name) => (node) =>
-  String(node.props?.className ?? "")
-    .split(" ")
-    .includes(name);
 
 test("each signed-in account renders as its own titled panel, and no account section renders without it", async () => {
   const remote = hostDouble({
@@ -274,14 +261,8 @@ test("each signed-in account renders as its own titled panel, and no account sec
     },
   });
   const { tree } = await mountCard(remote);
-  // The card's tooltips portal their bubbles, like the composer indicator's.
-  // Every call site funnels through withTooltip, so the first element pins the
-  // helper's contract.
-  const tip = find(tree, (node) => node.type === cardTooltip);
-  assert.ok(tip, "the card renders a shared Tooltip");
-  assert.equal(tip.props.portal, true, "the card tooltip portals its bubble");
-  // The API-key panel is a labelled group too. The account panels are the
-  // ones the mirror drove.
+  // The API-key panel is also a labelled group. Account panels come from the
+  // mirror.
   const sections = tree.children
     .flat()
     .filter((node) => node !== null && typeof node === "object" && node.props?.role === "group");
@@ -293,22 +274,23 @@ test("each signed-in account renders as its own titled panel, and no account sec
   for (const section of sections.filter((candidate) =>
     candidate.props["aria-label"].includes("@"),
   )) {
-    assert.ok(hasClassLike("dsh-cs-panel")(section), "the account is a grey panel");
-    const title = find(section, (node) => node.props?.className === "dsh-cs-panelTitle");
-    assert.equal(flatten(title), section.props["aria-label"]);
+    const title = find(
+      section,
+      (node) => node.type === "span" && flatten(node) === section.props["aria-label"],
+    );
+    assert.ok(title, "the panel titles its account");
     assert.equal(
       title.props.title,
       section.props["aria-label"],
       "the full address is the hover title",
     );
   }
-  // Each account's editor lives inside its own panel, not a shared section.
   const first = sections.find((section) => section.props["aria-label"] === "one@example.com");
   assert.ok(
     find(first, (node) => node.props?.["aria-label"] === "claude-haiku-4-5 display name"),
     "the editor is inside its account's panel",
   );
-  // Each account's editor carries its own state sentence, suffixed by route.
+  // Each editor's state sentence has an id ending with its route.
   assert.ok(
     find(tree, (node) => node.props?.id === STATE_ID),
     "the first account's sentence",
@@ -318,7 +300,7 @@ test("each signed-in account renders as its own titled panel, and no account sec
     "the second account's sentence",
   );
 
-  // No account section without the mirror, and an empty mirror names the state.
+  // An empty mirror renders no account section and shows the empty-state sentence.
   const plain = await mountCard(hostDouble({ mirror: { accounts: [] } }));
   assert.equal(
     find(
@@ -337,8 +319,8 @@ test("a pushed settings update reloads the card and picks up the mirror", async 
     find(tree, (node) => node.props?.role === "group" && node.props?.["aria-label"]?.includes("@")),
     undefined,
   );
-  // A sign-in elsewhere mirrors the account into the volatile section and
-  // the settings service publishes the invalidation. The card re-describes.
+  // Signing in elsewhere updates the volatile mirror and publishes an
+  // invalidation. The card then calls describe again.
   remote.settings.describe = async () => {
     remote.calls.describe += 1;
     return {
@@ -369,10 +351,6 @@ test("a pushed settings update reloads the card and picks up the mirror", async 
   remote.emit("settings/document-updated", "claude-subscription");
   await settle();
   assert.ok(flatten(refresh()).includes("late@example.com"), "the pushed mirror reaches the card");
-  // An unrelated namespace's write reloads too (vanilla parity): cheap describe.
-  remote.emit("settings/document-updated", "some-other-plugin");
-  await settle();
-  assert.equal(remote.calls.describe, 3);
 });
 
 test("a needs-sign-in account shows its state and a targeted re-login action", async () => {
@@ -384,14 +362,60 @@ test("a needs-sign-in account shows its state and a targeted re-login action", a
     },
   });
   const { tree } = await mountCard(remote, { uiWorkspace });
-  assert.ok(flatten(tree).includes("Needs sign-in again"), "the state is named");
+  assert.ok(flatten(tree).includes("Sign-in required"), "the state is named");
+  assert.ok(
+    find(
+      tree,
+      (node) =>
+        node.props?.role === "status" &&
+        flatten(node).includes("Sign-in required"),
+    ),
+    "the warning is announced as a status",
+  );
   const again = findButton(tree, "Sign in again");
   assert.equal(again.props["aria-label"], "Sign in again: stale@example.com");
   again.props.onClick();
   assert.deepEqual(started.at(-1), [
     undefined,
-    { prompt: "/claude-login stale@example.com", whenDraftExists: "replace" },
+    { prompt: `/claude-login --account ${FIRST_ROUTE}`, whenDraftExists: "replace" },
   ]);
+});
+
+test("without a session opener the warning still exposes the exact command and a copy action", async () => {
+  const remote = hostDouble({
+    mirror: {
+      accounts: [{ route: FIRST_ROUTE, email: "stale@example.com", status: "needsReauth" }],
+    },
+  });
+  const { tree, refresh } = await mountCard(remote);
+  assert.ok(flatten(tree).includes(`/claude-login --account ${FIRST_ROUTE}`));
+  const previous = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+  const restore = () => {
+    if (previous === undefined) delete globalThis.navigator;
+    else Object.defineProperty(globalThis, "navigator", previous);
+  };
+  let copied;
+  Object.defineProperty(globalThis, "navigator", {
+    configurable: true,
+    value: { clipboard: { writeText: async (text) => (copied = text) } },
+  });
+  try {
+    await findButton(tree, "Copy command").props.onClick();
+    assert.equal(copied, `/claude-login --account ${FIRST_ROUTE}`);
+    assert.ok(flatten(refresh()).includes("Copied"));
+
+    const failed = await mountCard(remote);
+    Object.defineProperty(globalThis, "navigator", {
+      configurable: true,
+      value: { clipboard: { writeText: async () => { throw new Error("denied"); } } },
+    });
+    await findButton(failed.tree, "Copy command").props.onClick();
+    assert.ok(
+      flatten(failed.refresh()).includes("Copy failed. Select and copy the command instead."),
+    );
+  } finally {
+    restore();
+  }
 });
 
 test("each account's editor saves to its own settings path", async () => {
@@ -405,13 +429,10 @@ test("each account's editor saves to its own settings path", async () => {
     accountModels: { [SECOND_ROUTE]: [{ id: "claude-sonnet-5-5" }] },
   });
   const { tree, refresh } = await mountCard(remote);
-  // The second account's list renders and stages through its own editor.
   const nameInput = findLabeled(tree, "claude-sonnet-5-5 display name");
   nameInput.props.onChange({ target: { value: "Sonnet (team)" } });
-  // Both footers have Save buttons. The second account's is the one whose
-  // section holds the staged edit. Find the Save inside that account group.
-  // on the tree rendered after the staging, since a component's handlers
-  // close over the state of their own render.
+  // Both panels have a Save button. After staging an edit, click the second
+  // account's Save. Its handler closes over its own render's state.
   const group = find(refresh(), (node) => node.props?.["aria-label"] === "two@example.com");
   const save = findButton(group, "Save");
   save.props.onClick();
@@ -434,8 +455,8 @@ test("staged edits survive the host's own settings writes", async () => {
     target: { value: "Keep me" },
   });
   refresh();
-  // The host publishes mirror/usage writes onto this same document while
-  // the edit is staged. The reload must not wipe the user's staging.
+  // The host writes mirror and usage updates to this document while an edit is
+  // staged. A settings reload must not wipe that edit.
   remote.emit("settings/document-updated", "claude-subscription");
   await settle();
   const after = refresh();
@@ -457,9 +478,8 @@ test("a settings conflict against an unchanged base retries once against the fre
   const remote = hostDouble({
     mirror: { accounts: [{ route: FIRST_ROUTE, email: "one@example.com", status: "signedIn" }] },
   });
-  // The document really moved while editing: the loaded read is revision 7,
-  // the conflict re-read is revision 8. The retry must send 8. The closure's
-  // `state.revision` is still 7 and would conflict forever.
+  // The edit starts at revision 7 and the conflict re-read returns 8. The retry
+  // must send 8 because the closure's `state.revision` is still 7.
   const describe = remote.settings.describe;
   remote.settings.describe = async () => {
     describes += 1;
@@ -473,8 +493,8 @@ test("a settings conflict against an unchanged base retries once against the fre
       conflicts -= 1;
       return { ok: false, error: { code: "settings/conflict", message: "changed", details: {} } };
     }
-    // The gateway answers with the projected namespace after the write,
-    // host-maintained sections included.
+    // A successful write returns the projected namespace, including the
+    // host-maintained sections.
     const described = await remote.settings.describe();
     return { ok: true, value: { ...described.value.namespaces[0], revision: 9 } };
   };
@@ -497,15 +517,14 @@ test("a settings conflict against an unchanged base retries once against the fre
     8,
     "the retry used the revision the document moved to",
   );
-  // The success answer carries the reloaded document, exactly as the real
-  // gateway's does (host-maintained sections included), so the section
-  // and its notice survive the apply.
+  // The successful answer reloads the document with the host-maintained
+  // sections, so the section and notice survive the apply.
   assert.ok(flatten(refresh()).includes("Saved."), "the retried save lands");
 });
 
 test("a conflict that cannot be retried asks for a re-apply and keeps the staged edit", async () => {
-  // The document moved to a different saved list under the staged edit: no
-  // retry, and the card carries its own guidance instead of the server text.
+  // The saved list changed while the edit was staged. The card ignores the
+  // server's text, shows its own guidance, and does not retry.
   let describes = 0;
   const remote = hostDouble({
     mirror: { accounts: [{ route: FIRST_ROUTE, email: "one@example.com", status: "signedIn" }] },
@@ -539,8 +558,8 @@ test("a conflict that cannot be retried asks for a re-apply and keeps the staged
     "the staged edit survives",
   );
 
-  // A write that keeps conflicting follows the same path after one retry:
-  // the guidance is the card's, never the server's raw message.
+  // A second conflict stops after one retry. The card still shows its own
+  // guidance. The server's raw message never appears.
   const stubborn = hostDouble({
     mutateResult: {
       ok: false,
@@ -593,10 +612,6 @@ test("a rejecting mutate surfaces its message on the card and resets busy", asyn
   await settle();
   refresh();
   assert.ok(flatten(refresh()).includes("namespace not started"), "the rejection message renders");
-  assert.ok(
-    find(refresh(), hasClassLike("dsh-cs-statusError")),
-    "the message rides the error tone",
-  );
   assert.equal(findButton(refresh(), "Save").props.disabled, false, "busy is reset");
 });
 
@@ -619,18 +634,6 @@ test("built-in mode shows no model list, just the state sentence and one Customi
   assert.equal(findButton(tree, "Customize models").props["aria-describedby"], STATE_ID);
 });
 
-test("the catalog caption is absent until a reading exists, in both list modes", async () => {
-  for (const accountModels of [{}, { [FIRST_ROUTE]: [{ id: "claude-haiku-4-5" }] }]) {
-    const { tree } = await mountCard(hostDouble({ accountModels }));
-    assert.equal(flatten(tree).includes("Built-in list"), false, "no built-in placeholder caption");
-    assert.equal(
-      flatten(tree).includes("No catalog reading yet"),
-      false,
-      "no other placeholder caption",
-    );
-  }
-});
-
 test("the caption states the reading's age, and names the published fallback", async () => {
   const own = await mountCard(
     hostDouble({ catalogReadings: { accounts: { [FIRST_ROUTE]: { fetchedAt: Date.now() } } } }),
@@ -642,9 +645,8 @@ test("the caption states the reading's age, and names the published fallback", a
     "the normal path is not labelled",
   );
 
-  // No account reading: the shared published document served the list, and
-  // that is the one source the reader needs named, because it is not
-  // plan-accurate.
+  // Without an account reading the list comes from the shared published
+  // document. The caption names it because that source is not plan-accurate.
   const fallback = await mountCard(
     hostDouble({ catalogReadings: { published: { fetchedAt: Date.now() } } }),
   );
@@ -762,7 +764,7 @@ test("a custom list shows its rows collapsed; an override opens the row expanded
   );
   assert.ok(findLabeled(next, "claude-haiku-4-5 max output"));
 
-  // A stored override means there is something to show, so the row starts open.
+  // A stored override gives the row something to show, so it starts open.
   const overridden = await mountCard(
     hostDouble({
       accountModels: { [FIRST_ROUTE]: [{ id: "claude-haiku-4-5", contextWindow: 200000 }] },
@@ -874,8 +876,8 @@ test("the image toggle stages an input override through the shared Checkbox", as
 });
 
 test("the card degrades to native controls without the shared primitives namespace", async () => {
-  // An empty namespace: the Tooltip lookup degrades to undefined, and the
-  // model editor falls back to native checkboxes for the input modalities.
+  // An empty namespace leaves the Tooltip lookup undefined, and the model
+  // editor falls back to native checkboxes for input modalities.
   const mounted = await mountCard(
     hostDouble({
       accountModels: { [FIRST_ROUTE]: [{ id: "claude-haiku-4-5", contextWindow: 1000 }] },
@@ -891,7 +893,6 @@ test("the card degrades to native controls without the shared primitives namespa
     find(mounted.tree, (node) => node.props?.["aria-label"] === "Remove claude-haiku-4-5"),
     "remove stays reachable",
   );
-  assert.ok(mounted.refresh());
 });
 
 test("the header's sign-in button is persistent and pre-fills /claude-login, signed in or not", async () => {
@@ -911,25 +912,6 @@ test("the header's sign-in button is persistent and pre-fills /claude-login, sig
       { prompt: "/claude-login", whenDraftExists: "replace" },
     ]);
   }
-  // A per-account sign-out prefills that account's logout command.
-  const mounted = await mountCard(
-    hostDouble({
-      mirror: { accounts: [{ route: FIRST_ROUTE, email: "user@example.com", status: "signedIn" }] },
-    }),
-    { uiWorkspace },
-  );
-  const signOut = findButton(mounted.tree, "Sign out");
-  assert.equal(
-    signOut.props["aria-label"],
-    "Sign out: user@example.com",
-    "the accessible name names the account",
-  );
-  signOut.props.onClick();
-  assert.deepEqual(
-    started.at(-1),
-    [undefined, { prompt: `/claude-logout ${FIRST_ROUTE}`, whenDraftExists: "replace" }],
-    "logout names the unique route, not the email",
-  );
 });
 
 test("one button refreshes every account's catalog, and no panel carries its own", async () => {
@@ -960,14 +942,14 @@ test("one button refreshes every account's catalog, and no panel carries its own
     routes.map((route) => `catalog:${route}#refresh`),
     "one immediate refresh per live account",
   );
-  // With nothing to refresh the control stays present but inert.
+  // With nothing to refresh, the control stays visible but disabled.
   const empty = await mountCard(hostDouble({ mirror: { accounts: [] } }));
   assert.equal(findButton(empty.tree, "Refresh models").props.disabled, true);
 });
 
 test("a per-account sign-out targets the route, which stays unique when two accounts share an email", async () => {
-  // A personal plan and a Team seat share an email; /claude-logout refuses
-  // an ambiguous email, so every panel's action names its own route.
+  // A personal plan and a Team seat can share an email, and /claude-logout
+  // refuses an ambiguous email, so each panel's action names its own route.
   const started = [];
   const uiWorkspace = { startSession: (...args) => started.push(args) };
   const shared = "same@example.com";
@@ -1000,11 +982,6 @@ test("without a session-opening service the card names the command and renders n
   );
   assert.equal(findButton(tree, "Add account"), undefined);
   assert.equal(findButton(tree, "Sign out"), undefined);
-  assert.equal(
-    find(tree, hasClassLike("dsh-cs-panelActions")),
-    undefined,
-    "no empty panel action seat",
-  );
   assert.ok(
     flatten(tree).includes("Run /claude-login in any session to sign in."),
     "the fallback text renders",

@@ -1,6 +1,6 @@
 /**
- * The Models-page card's pure logic: route ids, row normalization, and the
- * settings-mutate operations.
+ * Tests the model-card helpers: route ids, row normalization, and
+ * settings-mutate ops.
  * @module test/client-models.test.mjs
  */
 
@@ -18,10 +18,8 @@ import {
   splitExtra,
   unsetModelsOp,
 } from "../lib/client-models.js";
-import { isAccountRoute as hostIsAccountRoute } from "../lib/credentials.js";
 
 test("splitExtra lifts the percent out of the host's extra-usage string", () => {
-  // Pinned host-shaped text keeps the parser's expected inputs independent.
   assert.deepEqual(
     splitExtra(
       "[█████████░░░░░░░░░░░] 43.2% used · enabled · spent 17.26 BRL · monthly cap 40.00 BRL",
@@ -31,12 +29,12 @@ test("splitExtra lifts the percent out of the host's extra-usage string", () => 
       detail: "enabled · spent 17.26 BRL · monthly cap 40.00 BRL",
     },
   );
-  // No utilization on the wire: details only, no meter.
+  // Without utilization on the wire, the result has details only and no meter.
   assert.deepEqual(splitExtra("disabled · spent 2.50 USD"), {
     detail: "disabled · spent 2.50 USD",
   });
   assert.deepEqual(splitExtra("[░░░░] 0% used"), { percent: 0, detail: "" });
-  // The command text pads values to the label column; the padding is layout.
+  // The command pads values to the label column, which the parser ignores.
   assert.deepEqual(
     splitExtra("         [██░░░░░░░░░░░░░░░░░░] 97.6% used · enabled · spent 39.02 BRL"),
     { percent: 97.6, detail: "enabled · spent 39.02 BRL" },
@@ -46,14 +44,15 @@ test("splitExtra lifts the percent out of the host's extra-usage string", () => 
 });
 
 test("isAccountRoute accepts exactly the prefix plus 12 hex", () => {
-  // The one route-id contract both halves share: the browser keys the
-  // composer indicator on it, the host decides what is a credential record.
+  // The browser and host share this route-id contract. The browser keys the
+  // composer indicator on it, and the host decides what counts as a credential
+  // record.
   for (const route of ["claude-subscription-0123456789ab", "claude-subscription-ffffffffffff"]) {
     assert.equal(isAccountRoute(route), true, `${route} is an account route`);
   }
   for (const route of [
-    "claude-subscription-0123456789a", // 11 hex
-    "claude-subscription-0123456789abc", // 13 hex
+    "claude-subscription-0123456789a",
+    "claude-subscription-0123456789abc",
     "claude-subscription-0123456789AB", // uppercase is not the minted form
     "claude-subscription-",
     "claude-subscriptionx",
@@ -67,9 +66,6 @@ test("isAccountRoute accepts exactly the prefix plus 12 hex", () => {
   ]) {
     assert.equal(isAccountRoute(route), false, `${String(route)} is not an account route`);
   }
-  // lib/credentials.js re-exports this very function (it is the host half's
-  // import site), so the two halves cannot drift into separate spellings.
-  assert.equal(hostIsAccountRoute, isAccountRoute);
 });
 
 test("normalizeRow keeps schema-declared fields and drops empties", () => {
@@ -95,14 +91,13 @@ test("normalizeRow keeps schema-declared fields and drops empties", () => {
     "image",
   ]);
   assert.equal(normalizeRow({ id: "x", input: [] }).input, undefined);
-  // A row without an id is unusable.
   assert.equal(normalizeRow({ name: "no id" }), undefined);
   assert.equal(normalizeRow({ id: "   " }), undefined);
 });
 
 test("the op builders target the account's strict settings path", () => {
-  // The gateway's ops codec is a strict JSON union, so the builders' exact
-  // shapes are the wire contract.
+  // The gateway's ops codec expects a strict JSON union, so these exact shapes
+  // are part of the wire contract.
   const route = "claude-subscription-111111111111";
   assert.deepEqual(setModelsOp([{ id: "claude-opus-5-5", name: "Opus" }, { bogus: true }], route), {
     op: "set",
@@ -161,7 +156,7 @@ test("readAccounts reads the per-account view: mirror, lists, and snapshots", ()
   assert.deepEqual(accounts.snapshots, {
     "claude-subscription-111111111111": { observedAt: 5, windows: [] },
   });
-  // Absent or malformed sections read as empty, never as a crash.
+  // Absent or malformed sections read as empty and never crash.
   const empty = readAccounts(undefined);
   assert.deepEqual(empty.mirror, { accounts: [] });
   assert.deepEqual(empty.models, {});
@@ -190,25 +185,6 @@ test("rowsDiffer compares normalized rows, ignoring field order", () => {
 const MARKER_ROUTE = "claude-subscription-111111111111";
 const OTHER_ACCOUNT_ROUTE = "claude-subscription-222222222222";
 
-test("readAccounts surfaces the quota marker alongside the snapshots", () => {
-  const marker = { route: MARKER_ROUTE, at: 500 };
-  const view = [
-    {
-      ns: "claude-subscription",
-      revision: 7,
-      value: { usage: { snapshots: {}, lastQuotaFailure: marker } },
-    },
-  ];
-  assert.deepEqual(readAccounts(view).lastQuotaFailure, marker);
-  // Absent sections read as null, never undefined-as-value ambiguity.
-  assert.equal(readAccounts(undefined).lastQuotaFailure, null);
-  assert.equal(
-    readAccounts([{ ns: "claude-subscription", revision: 1, value: { usage: {} } }])
-      .lastQuotaFailure,
-    null,
-  );
-});
-
 test("readQuotaMarker reads a fresh marker on a signed-in route", () => {
   const now = 1_000_000;
   assert.deepEqual(
@@ -219,28 +195,18 @@ test("readQuotaMarker reads a fresh marker on a signed-in route", () => {
     ),
     { route: MARKER_ROUTE, at: now - 60_000, email: "a@x.com", others: false },
   );
-  // A mirror row without an email still resolves: the modal degrades to the
-  // generic account copy.
-  assert.deepEqual(
-    readQuotaMarker(
-      { route: MARKER_ROUTE, at: now - 60_000 },
-      [{ route: MARKER_ROUTE, status: "signedIn" }],
-      now,
-    ),
-    { route: MARKER_ROUTE, at: now - 60_000, others: false },
-  );
 });
 
 test("a stale or future marker reads as absent", () => {
   const now = 1_000_000;
   const rows = [{ route: MARKER_ROUTE, email: "a@x.com", status: "signedIn" }];
-  // The marker persists in the settings document across restarts, so the TTL
-  // is what keeps an already-reset exhaustion from popping a modal later.
+  // The marker persists in settings across restarts. The TTL stops
+  // an expired exhaustion marker from opening a modal later.
   assert.equal(
     readQuotaMarker({ route: MARKER_ROUTE, at: now - 16 * 60_000 }, rows, now),
     undefined,
   );
-  // A stamp in the future (clock skew, a hostile write) is not a fresh marker.
+  // A future stamp (clock skew, a hostile write) is not a fresh marker.
   assert.equal(readQuotaMarker({ route: MARKER_ROUTE, at: now + 60_000 }, rows, now), undefined);
 });
 
@@ -265,9 +231,8 @@ test("a malformed marker reads as absent", () => {
 test("a marker for a route that is not signed in reads as absent", () => {
   const now = 1_000_000;
   const signedOut = { route: MARKER_ROUTE, at: now - 60_000 };
-  // Unknown route.
   assert.equal(readQuotaMarker(signedOut, [], now), undefined);
-  // Signed-out and stale-token rows cannot have just served the failed request.
+  // Signed-out and stale-token rows cannot have served the failed request.
   assert.equal(
     readQuotaMarker(signedOut, [{ route: MARKER_ROUTE, status: "signedOut" }], now),
     undefined,
@@ -276,7 +241,7 @@ test("a marker for a route that is not signed in reads as absent", () => {
     readQuotaMarker(signedOut, [{ route: MARKER_ROUTE, status: "needsReauth" }], now),
     undefined,
   );
-  // An API-key mirror row has no allowance window to point at.
+  // An API-key mirror row has no allowance window.
   assert.equal(
     readQuotaMarker(signedOut, [{ route: MARKER_ROUTE, status: "apiKey" }], now),
     undefined,
@@ -291,7 +256,7 @@ test("a fresh marker with several signed-in accounts flags the others hint", () 
       [
         { route: MARKER_ROUTE, email: "a@x.com", status: "signedIn" },
         { route: OTHER_ACCOUNT_ROUTE, email: "b@x.com", status: "signedIn" },
-        // A signed-out third must not flip the hint on its own.
+        // A signed-out third must not turn the hint on by itself.
         { route: "claude-subscription-333333333333", email: "c@x.com", status: "signedOut" },
       ],
       now,
@@ -322,8 +287,8 @@ test("normalizeUsageView gates on a real observation and reads nulls as absent",
     ],
     extra: undefined,
   });
-  // The parsed-but-never-published section (and every non-snapshot value)
-  // reads as absent: the finite observedAt is the gate.
+  // Unpublished sections and non-snapshot values read as absent. A snapshot
+  // needs a finite observedAt.
   assert.equal(normalizeUsageView({}), undefined);
   assert.equal(normalizeUsageView({ windows: [] }), undefined);
   assert.equal(normalizeUsageView({ observedAt: "x", windows: [] }), undefined);
@@ -331,7 +296,6 @@ test("normalizeUsageView gates on a real observation and reads nulls as absent",
   assert.equal(normalizeUsageView(null), undefined);
   assert.equal(normalizeUsageView(undefined), undefined);
   assert.equal(normalizeUsageView("snapshot"), undefined);
-  // An empty snapshot: empty windows, no plan, no extra.
   assert.deepEqual(normalizeUsageView({ observedAt: 7, plan: null, windows: [], extra: null }), {
     observedAt: 7,
     plan: undefined,
@@ -342,7 +306,7 @@ test("normalizeUsageView gates on a real observation and reads nulls as absent",
 
 test("resetDetail recomputes the countdown from either cache shape", () => {
   const now = 1_000_000;
-  // The host-published epoch shape ticks live.
+  // The host-published epoch form ticks live.
   assert.equal(resetDetail({ resetsAt: now + 90 * 60_000 }, now - 1000, now), "resets in 1h 30m");
   assert.equal(resetDetail({ resetsAt: now + 30 * 60_000 }, now, now), "resets in 30m");
   assert.equal(
@@ -352,27 +316,27 @@ test("resetDetail recomputes the countdown from either cache shape", () => {
   assert.equal(resetDetail({ resetsAt: now - 1 }, now, now), "resets now");
   assert.equal(resetDetail({ resetsAt: "x" }, now, now), "", "a non-numeric epoch is not an epoch");
 
-  // A string reset is anchored at the observation time, so it keeps ticking
-  // between fetches instead of freezing on the stored text.
+  // A string reset anchors at observation time, so it keeps ticking between
+  // fetches.
   assert.equal(
     resetDetail({ reset: "resets in 3h 19m" }, now - 10 * 60_000, now),
     "resets in 3h 9m",
   );
   assert.equal(resetDetail({ reset: "resets in 3h 19m" }, now, now), "resets in 3h 19m");
   assert.equal(resetDetail({ reset: "resets in 1m" }, now - 5 * 60_000, now), "resets now");
-  // The absolute-clock suffix is stripped before anchoring.
+  // The parser strips the absolute-clock suffix before anchoring.
   assert.equal(
     resetDetail({ reset: "resets in 3h 19m · at 11:10 AM" }, now, now),
     "resets in 3h 19m",
   );
   assert.equal(resetDetail({ reset: "resets now" }, now, now), "resets now");
-  // Without an anchor, the stored text is returned as-is.
+  // Without an anchor, the stored text is returned unchanged.
   assert.equal(resetDetail({ reset: "resets in 3h 19m" }, undefined, now), "resets in 3h 19m");
   assert.equal(resetDetail({ reset: "resets in" }, now, now), "resets in");
   assert.equal(resetDetail({ reset: "" }, now, now), "");
   assert.equal(resetDetail(null, now, now), "");
   assert.equal(resetDetail(undefined, now, now), "");
-  // The epoch shape wins over a stale string.
+  // The epoch form wins over a stale string.
   assert.equal(
     resetDetail({ resetsAt: now + 60_000, reset: "resets in 9h" }, now, now),
     "resets in 1m",

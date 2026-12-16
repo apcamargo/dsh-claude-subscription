@@ -1,7 +1,7 @@
 {
   "name": "@apcamargo/dsh-claude-subscription",
-  "version": "0.4.0",
-  "description": "Use Claude models in DeepSeek Harness through Claude subscription accounts",
+  "version": "0.5.0",
+  "description": "Use Claude models in DeepSeek Harness with Claude subscription accounts",
   "keywords": [
     "dsh-plugin",
     "deepseek-harness",
@@ -29,38 +29,40 @@
     "locale",
     "icon.svg",
     "cordis.patch.yml",
+    "compatibility.json",
     "README.md",
     "images"
   ],
   "scripts": {
     "test": "node --test test/*.test.mjs",
+    "compatibility": "node scripts/compatibility.mjs check",
     "build:client": "node scripts/build-client.mjs",
     "pretest": "node scripts/build-client.mjs",
     "verify": "node scripts/verify-load.mjs",
     "images": "node scripts/images/render.mjs"
   },
   "devDependencies": {
-    "@deepseek-ai/cordis": "4.2.0",
-    "@deepseek-ai/dsh-attachment": "0.3.0-rc.2",
-    "@deepseek-ai/dsh-authorization": "0.3.0-rc.2",
-    "@deepseek-ai/dsh-commands": "0.3.0-rc.2",
-    "@deepseek-ai/dsh-credentials": "0.3.0-rc.2",
-    "@deepseek-ai/dsh-llm": "0.3.0-rc.2",
-    "@deepseek-ai/dsh-user-questions": "0.3.0-rc.2",
-    "@deepseek-ai/schemastery": "3.20.0"
+    "@deepseek-ai/cordis": "4.2.1",
+    "@deepseek-ai/dsh-attachment": "0.3.0-rc.3",
+    "@deepseek-ai/dsh-authorization": "0.3.0-rc.3",
+    "@deepseek-ai/dsh-commands": "0.3.0-rc.3",
+    "@deepseek-ai/dsh-credentials": "0.3.0-rc.3",
+    "@deepseek-ai/dsh-llm": "0.3.0-rc.3",
+    "@deepseek-ai/dsh-user-questions": "0.3.0-rc.3",
+    "@deepseek-ai/schemastery": "3.20.1"
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": ">=4.2.0 <4.3.0",
-    "@deepseek-ai/dsh-attachment": ">=0.3.0-rc.2 <0.4.0-0",
-    "@deepseek-ai/dsh-authorization": ">=0.3.0-rc.2 <0.4.0-0",
-    "@deepseek-ai/dsh-commands": ">=0.3.0-rc.2 <0.4.0-0",
-    "@deepseek-ai/dsh-credentials": ">=0.3.0-rc.2 <0.4.0-0",
-    "@deepseek-ai/dsh-llm": ">=0.3.0-rc.2 <0.4.0-0",
-    "@deepseek-ai/dsh-user-questions": ">=0.3.0-rc.2 <0.4.0-0",
+    "@deepseek-ai/dsh-attachment": "0.3.0-rc.2 || 0.3.0-rc.3",
+    "@deepseek-ai/dsh-authorization": "0.3.0-rc.2 || 0.3.0-rc.3",
+    "@deepseek-ai/dsh-commands": "0.3.0-rc.2 || 0.3.0-rc.3",
+    "@deepseek-ai/dsh-credentials": "0.3.0-rc.2 || 0.3.0-rc.3",
+    "@deepseek-ai/dsh-llm": "0.3.0-rc.2 || 0.3.0-rc.3",
+    "@deepseek-ai/dsh-user-questions": "0.3.0-rc.2 || 0.3.0-rc.3",
     "@deepseek-ai/schemastery": "^3.20.0"
   },
   "engines": {
-    "dsh": "^0.3.0-rc.2",
+    "dsh": "0.3.0-rc.2 || 0.3.0-rc.3",
     "node": "^24.22.3 || >=26.13.1"
   },
   "icon": "./icon.svg",

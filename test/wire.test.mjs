@@ -1,7 +1,7 @@
 /**
- * Wire-shape assertions: the OAuth (subscription) path and the API-key path
- * must stay divergent in exactly the ported ways. Every outgoing request fact
- * asserted here is a fingerprint fact. See lib/wire.js.
+ * Request shape tests for the OAuth (subscription) and API-key paths. The port
+ * preserves their differences. Every outgoing detail checked here is
+ * part of the fingerprint. See lib/wire.js.
  * @module test/wire.test.mjs
  */
 
@@ -16,7 +16,7 @@ import {
 } from "../lib/wire.js";
 import { coworkUserAgent } from "../lib/fingerprint.js";
 
-/** A servable spec, as the runtime catalog produces one. */
+/** A servable spec shaped like the runtime catalog's. */
 const spec = (fields) => ({
   name: "Claude Test",
   contextWindow: 200_000,
@@ -51,12 +51,11 @@ const OPUS_46 = spec({
 const OAUTH_KEY = "sk-ant-oat01-example0token";
 const API_KEY = "sk-ant-api03-example";
 
-/** A minimal harness history. */
 function history() {
   return [{ role: "user", content: [{ type: "text", text: "hello world" }] }];
 }
 
-/** A user message + an assistant tool call + its result, the common agentic loop. */
+/** A typical agent loop: user message, assistant tool call, tool result. */
 function toolHistory() {
   return [
     { role: "user", content: [{ type: "text", text: "list files" }] },
@@ -89,7 +88,7 @@ const TOOLS = [
   },
 ];
 
-/** Build a request and expose its serialized body as a parsed object. */
+/** Build a request with its serialized body parsed. */
 function wire(overrides = {}) {
   const request = buildAnthropicRequest(base(overrides));
   return { ...request, json: JSON.parse(Buffer.from(request.body).toString("utf8")) };
@@ -107,7 +106,7 @@ function base(overrides = {}) {
   };
 }
 
-/** Every cache breakpoint in a serialized request, as [location, control] pairs, in wire order. */
+/** Collect each cache breakpoint as a [location, control] pair in wire order. */
 function cacheEntries(json) {
   const entries = [];
   const collect = (blocks, label, suffix) =>
@@ -122,12 +121,10 @@ function cacheEntries(json) {
   return entries;
 }
 
-/** Every cache breakpoint's location, in wire order. */
 function cacheMarkers(json) {
   return cacheEntries(json).map(([location]) => location);
 }
 
-/** Every cache-control object, in wire order. */
 function cacheControls(json) {
   return cacheEntries(json).map(([, control]) => control);
 }
@@ -137,7 +134,7 @@ test("isOAuthToken detects the subscription marker", () => {
   assert.equal(isOAuthToken(API_KEY), false);
 });
 
-// ---- OAuth path ------------------------------------------------------------
+// ---- OAuth path ----
 
 test("OAuth requests carry the Cowork fingerprint headers, the 64k clamp, and the cloaked user id", () => {
   const { headers, json } = wire();
@@ -149,14 +146,14 @@ test("OAuth requests carry the Cowork fingerprint headers, the 64k clamp, and th
   assert.equal(headers["X-Stainless-OS"], "Linux");
   assert.equal(headers["X-Stainless-Runtime"], "node");
   assert.ok(headers["x-client-request-id"]);
-  // The model's 128k ceiling is never sent raw.
+  // The request lowers the model's 128k ceiling to the 64k OAuth cap.
   assert.equal(json.max_tokens, 64000);
   assert.match(json.metadata.user_id, /^user_[0-9a-f]{64}_account_/);
 });
 
 test("the composed OAuth beta header never advertises 1M context", () => {
-  // The pinned profile arrays live in fingerprint.test.mjs. This test owns the
-  // composed header: attached, and never carrying a 1M beta.
+  // fingerprint.test.mjs pins the profile arrays. Here the composed header
+  // never carries a 1M beta.
   const { betas, headers } = buildAnthropicRequest(base());
   assert.equal(headers["anthropic-beta"], betas);
   assert.ok(betas.startsWith("claude-code-20250219"));
@@ -184,33 +181,33 @@ test("OAuth relocates the harness prompt into a leading <system-reminder> user t
   assert.equal(json.messages[1].content[0].text, "Understood.");
   assert.equal(json.messages[1].content[0].cache_control.type, "ephemeral");
   assert.equal(json.messages[2].content[0].text, "hello world");
-  // The original user turn is preserved verbatim after the relocation, and it
-  // is the turn that carries the conversation-tail breakpoint.
+  // Relocation leaves the original user turn unchanged and gives it the tail
+  // breakpoint.
   assert.equal(json.messages.at(-1).content[0].text, "hello world");
   assert.equal(json.messages.at(-1).content[0].cache_control.type, "ephemeral");
 });
 
 test("reasoning maps to thinking/output_config: effort on adaptive models, budget below the cap, nothing when off", () => {
-  // Adaptive models are effort-shaped.
+  // Adaptive models send effort and no token budget.
   const adaptive = wire({ reasoning: "xhigh" });
   assert.deepEqual(adaptive.json.thinking, { type: "adaptive", display: "summarized" });
   assert.deepEqual(adaptive.json.output_config, { effort: "xhigh" });
 
-  // The model's thinkingLevelMap wins over the default effort ladder. A level
-  // the map omits falls back to the ladder (the port's behavior, the
-  // harness's UNSUPPORTED_REASONING_EFFORT gate keeps that unreachable).
+  // thinkingLevelMap overrides the default effort ladder. An omitted level falls
+  // back as in the port, though the harness's UNSUPPORTED_REASONING_EFFORT gate
+  // makes that unreachable.
   const opus55 = wire({ model: OPUS, reasoning: "max" });
   assert.deepEqual(opus55.json.output_config, { effort: "max" });
   const opus46 = wire({ model: OPUS_46, reasoning: "high" });
   assert.deepEqual(opus46.json.output_config, { effort: "high" });
 
-  // Budget models carry a token budget clamped below max_tokens.
+  // Budget models cap thinking below max_tokens.
   const budget = wire({ model: OPUS_45, reasoning: "high" });
   assert.equal(budget.json.thinking.type, "enabled");
   assert.ok(budget.json.thinking.budget_tokens < budget.json.max_tokens);
   assert.ok(budget.json.thinking.budget_tokens >= 1024);
 
-  // No reasoning option (or "off") sends neither thinking nor effort.
+  // Requests without reasoning or with `off` send neither thinking nor effort.
   for (const reasoning of [undefined, "off"]) {
     const idle = wire({ reasoning });
     assert.equal(idle.json.thinking, undefined, `no thinking for ${String(reasoning)}`);
@@ -232,7 +229,7 @@ test("OAuth tool mapping: declared prefix, sanitized ids, parsed arguments, idem
   const names = json.tools.map((tool) => tool.name);
   assert.deepEqual(names, ["_bash"]);
   assert.equal(json.tools[0].cache_control.type, "ephemeral");
-  // The replayed assistant tool_use and its result share the sanitized id.
+  // Replayed tool_use and result share the sanitized id.
   const assistant = json.messages.find((message) => message.role === "assistant");
   const toolUse = assistant.content.find((block) => block.type === "tool_use");
   assert.equal(toolUse.name, "_bash");
@@ -242,7 +239,7 @@ test("OAuth tool mapping: declared prefix, sanitized ids, parsed arguments, idem
   );
   assert.equal(resultTurn.content[0].tool_use_id, toolUse.id);
 
-  // Malformed arguments replay as an empty object instead of failing the turn.
+  // Malformed arguments become `{}` and the turn continues.
   const malformed = toolHistory();
   malformed[1].content[1].arguments = "{not json";
   const broken = wire({ messages: malformed }).json;
@@ -251,8 +248,7 @@ test("OAuth tool mapping: declared prefix, sanitized ids, parsed arguments, idem
     .content.find((block) => block.type === "tool_use");
   assert.deepEqual(brokenUse.input, {});
 
-  // A stored prefixed name must not double-prefix, and an unprefixed one
-  // gains the prefix: one wire name.
+  // Stored names are prefixed at most once. `bash` and `_bash` map to `_bash`.
   for (const stored of ["bash", "_bash"]) {
     const stale = toolHistory();
     stale[1].content[1].name = stored;
@@ -272,9 +268,9 @@ test("text-only tool results keep string content; the enclosing block is the cac
   assert.equal(result.content[0].cache_control.type, "ephemeral");
 });
 test("empty, whitespace-only, and thinking blocks are dropped or never marked", () => {
-  // Upstream #39: an empty text block that survives conversion gets the tail
-  // breakpoint, and Anthropic 400s ("cache_control cannot be set for empty
-  // text blocks"). userContent filters empty text instead.
+  // Upstream #39: Anthropic returns 400 when an empty text block gets the tail
+  // breakpoint ("cache_control cannot be set for empty text blocks").
+  // userContent drops them first.
   const { json } = wire({
     messages: [
       { role: "user", content: [{ type: "text", text: "" }] },
@@ -288,8 +284,7 @@ test("empty, whitespace-only, and thinking blocks are dropped or never marked", 
     },
   ]);
 
-  // Whitespace-only text takes the same drop one line later: the joined
-  // string fails the trim guard.
+  // The trim check drops whitespace-only text after joining blocks.
   const whitespace = wire({
     messages: [
       { role: "user", content: [{ type: "text", text: "  " }] },
@@ -305,12 +300,12 @@ test("empty, whitespace-only, and thinking blocks are dropped or never marked", 
     },
   ]);
 
-  // A history that is only an empty turn serializes to no messages at all.
+  // An all-empty history serializes to no messages.
   const onlyEmpty = wire({ messages: [{ role: "user", content: [{ type: "text", text: "" }] }] });
   assert.deepEqual(onlyEmpty.json.messages, []);
 
-  // A trailing empty turn drops, and the breakpoint falls back to the last
-  // real block instead of padding the empty one.
+  // A trailing empty turn is dropped, and the breakpoint moves to the previous
+  // block.
   const trailing = wire({
     messages: [
       { role: "user", content: [{ type: "text", text: "hello" }] },
@@ -322,9 +317,8 @@ test("empty, whitespace-only, and thinking blocks are dropped or never marked", 
   assert.equal(trailing.json.messages.at(-1).role, "assistant");
   assert.equal(trailing.json.messages.at(-1).content.at(-1).cache_control.type, "ephemeral");
 
-  // A whitespace-only system prompt is NOT dropped, but it cannot carry a
-  // cache breakpoint: the API-key path sends it unmarked, and the OAuth
-  // relocation skips it and sends the identity blocks.
+  // The API-key path keeps a whitespace-only system prompt unmarked. OAuth skips
+  // it and sends identity blocks.
   const apiSystem = wire({ oauth: false, apiKey: API_KEY, systemPrompt: "  " });
   assert.deepEqual(apiSystem.json.system, [{ type: "text", text: "  " }]);
   const oauthSystem = wire({ systemPrompt: "  " });
@@ -347,8 +341,8 @@ test("empty, whitespace-only, and thinking blocks are dropped or never marked", 
 });
 
 test("the breakpoint layout follows the request shape", () => {
-  // The common OAuth request: identity system block, last tool, the static
-  // relocated prompt, and the text tail.
+  // The common OAuth request marks the identity block, last tool, relocated
+  // prompt, and text tail.
   const common = wire({ systemPrompt: "You are DeepSeek Harness." });
   assert.deepEqual(cacheMarkers(common.json), [
     "system[1]",
@@ -357,7 +351,7 @@ test("the breakpoint layout follows the request shape", () => {
     "messages[2].0",
   ]);
 
-  // The layout shrinks with a missing tool list or prompt.
+  // The layout shrinks when the tool list or prompt is missing.
   const noTools = wire({ systemPrompt: "You are DeepSeek Harness.", tools: [] });
   assert.deepEqual(cacheMarkers(noTools.json), ["system[1]", "messages[1].0", "messages[2].0"]);
   const noPrompt = wire({ systemPrompt: undefined });
@@ -365,8 +359,8 @@ test("the breakpoint layout follows the request shape", () => {
   const neither = wire({ systemPrompt: undefined, tools: [] });
   assert.deepEqual(cacheMarkers(neither.json), ["system[1]", "messages[0].0"]);
 
-  // The ack is marked once when it is also the tail: an existing marker is
-  // never overwritten.
+  // The ack gets one marker even as the tail. Existing markers are never
+  // overwritten.
   const ackOnly = wire({ systemPrompt: "You are DeepSeek Harness.", messages: [], tools: [] });
   assert.deepEqual(cacheMarkers(ackOnly.json), ["system[1]", "messages[1].0"]);
   assert.equal(ackOnly.json.messages[1].content[0].cache_control.type, "ephemeral");
@@ -415,8 +409,7 @@ test("cache TTL defaults to 1h on OAuth and 5m on API keys; the extended-cache b
   );
   for (const control of forced1hApi) assert.deepEqual(control, { type: "ephemeral", ttl: "1h" });
 
-  // The extended-cache-ttl beta is deliberately not added until a live
-  // subscription request proves it necessary.
+  // The extended-cache-ttl beta stays out until a live subscription needs it.
   for (const request of [
     wire({ systemPrompt: "You are DeepSeek Harness." }),
     wire({
@@ -430,14 +423,14 @@ test("cache TTL defaults to 1h on OAuth and 5m on API keys; the extended-cache b
   }
 });
 
-/** A deep copy with every `cache_control` object removed, for prefix comparison. */
+/** Deep-copy a value without `cache_control` keys for prefix comparisons. */
 function withoutControls(value) {
   return JSON.parse(
     JSON.stringify(value, (key, item) => (key === "cache_control" ? undefined : item)),
   );
 }
 
-/** The system-prompt update a mid-session prompt change appends. */
+/** A system prompt update appended mid-session. */
 function promptUpdate(text = "Plan mode is off. You may edit files now.") {
   return { role: "system", source: { kind: "system-prompt" }, content: [{ type: "text", text }] };
 }
@@ -467,8 +460,8 @@ test("a later non-empty system message is rejected on a route without the capabi
 });
 
 test("OAuth appends a changed prompt as a <system-reminder> user turn on every model", () => {
-  // A model without the documented mid-conversation capability still gets the
-  // OAuth win: the subscription wire never sends a `system` role.
+  // OAuth handles mid-conversation updates without the documented capability.
+  // The subscription wire never sends a `system` role.
   const { json } = wire({ model: OPUS_45, messages: [...history(), promptUpdate()] });
   const reminder = json.messages.at(-1);
   assert.equal(reminder.role, "user");
@@ -489,9 +482,8 @@ test("a prompt change keeps the cached prefix byte-identical", () => {
       { role: "user", content: [{ type: "text", text: "carry on" }] },
     ],
   });
-  // Earlier history, the identity system block, and the tool schemas are
-  // byte-identical after the update. Only the unmarked billing header (its
-  // per-request cch attestation) differs.
+  // History, identity block, and tools stay byte-identical. Only the unmarked
+  // billing header changes through its per-request cch attestation.
   assert.deepEqual(
     withoutControls(changed.json.messages.slice(0, first.json.messages.length)),
     withoutControls(first.json.messages),
@@ -521,7 +513,7 @@ test("the appended update participates in the breakpoint budget without exceedin
     "messages[5].0",
   ]);
 
-  // When the update is the last block, the tail marker lands on it.
+  // When the update is the last message, it carries the tail marker.
   const tail = wire({
     systemPrompt: "You are DeepSeek Harness.",
     messages: [...history(), promptUpdate()],
@@ -540,8 +532,8 @@ test("the cch attestation is patched into the body bytes", () => {
   const json = Buffer.from(body).toString("utf8");
   assert.match(json, /cch=[0-9a-f]{5};/);
   assert.equal(json.includes("cch=00000"), false);
-  // A body varied after the fact (stop sequences) still carries the
-  // attestation: patchCch hashes the final serialized bytes.
+  // A later change, such as added stop sequences, still gets the attestation
+  // because patchCch hashes the final serialized bytes.
   const stopped = buildAnthropicRequest(base({ stop: ["END"] }));
   assert.match(Buffer.from(stopped.body).toString("utf8"), /cch=[0-9a-f]{5};/);
 });
@@ -646,7 +638,7 @@ test("model-level headers may add keys but never clobber the fingerprint", () =>
   assert.equal(headers["User-Agent"], coworkUserAgent);
 });
 
-// ---- API-key path ----------------------------------------------------------
+// ---- API-key path ----
 
 test("API-key requests keep the plain Anthropic shape", () => {
   const { headers, json } = wire({
@@ -664,8 +656,7 @@ test("API-key requests keep the plain Anthropic shape", () => {
   assert.equal(json.system[0].text, "You are DeepSeek Harness.");
   assert.equal(json.tools[0].name, "bash", "tools ride along unprefixed");
 
-  // Tool history replays unprefixed on the API path: nothing was prefixed,
-  // so nothing is stripped.
+  // The API path applies no prefix, so replays stay unprefixed.
   const replay = wire({ oauth: false, apiKey: API_KEY, messages: toolHistory() });
   assert.deepEqual(
     replay.json.tools.map((tool) => tool.name),
@@ -677,11 +668,11 @@ test("API-key requests keep the plain Anthropic shape", () => {
 });
 
 test("extraBetas append to the beta header on both credential paths", () => {
-  // Without extras the API-key header is empty, and no header is sent.
+  // Without extras, the API-key beta header is omitted.
   const bare = buildAnthropicRequest(base({ oauth: false, apiKey: API_KEY }));
   assert.equal(bare.betas, "");
   assert.equal(bare.headers["anthropic-beta"], undefined);
-  // OAuth: appended after the pinned Cowork profile, deduplicated.
+  // OAuth appends extras after the pinned Cowork profile and deduplicates.
   const oauth = buildAnthropicRequest(
     base({ extraBetas: ["experimental-thing", "effort-2025-11-24"] }),
   );
@@ -692,7 +683,7 @@ test("extraBetas append to the beta header on both credential paths", () => {
     1,
     "deduplicated",
   );
-  // API-key: the extras are the whole header (the config documents this).
+  // On API-key requests, extras form the whole header.
   const apiKey = buildAnthropicRequest(
     base({ oauth: false, apiKey: API_KEY, extraBetas: ["experimental-thing"] }),
   );
@@ -700,7 +691,7 @@ test("extraBetas append to the beta header on both credential paths", () => {
   assert.equal(apiKey.headers["anthropic-beta"], "experimental-thing");
 });
 
-// ---- history handling ------------------------------------------------------
+// ---- system prompt handling ----
 
 test("splitSystemPrompt prefers options.system and folds a leading system message", () => {
   const options = {
@@ -724,7 +715,7 @@ test("splitSystemPrompt prefers options.system and folds a leading system messag
   assert.equal(folded.messages.length, 1);
 });
 
-// ---- text sanitization ------------------------------------------------------
+// ---- text sanitization ----
 
 test("text is sanitized without damaging valid text: non-BMP survives, lone surrogates are replaced", () => {
   // Non-BMP text survives on both credential paths.
@@ -746,7 +737,7 @@ test("text is sanitized without damaging valid text: non-BMP survives, lone surr
     assert.equal(serialized.includes("\uFFFD\uFFFD"), false, "no doubled replacement characters");
   }
 
-  // Lone surrogates become one U+FFFD each. A valid pair rides through as 🎉.
+  // Lone surrogates become one U+FFFD each. A valid pair stays intact as 🎉.
   const { json } = wire({
     messages: [{ role: "user", content: [{ type: "text", text: "\uD800ok🎉\uDC00" }] }],
   });
@@ -773,7 +764,7 @@ test("text is sanitized without damaging valid text: non-BMP survives, lone surr
   assert.equal(serialized.includes("\\ud800"), false, "no lone-surrogate escape reaches the body");
 });
 
-// ---- thinking vs output caps ------------------------------------------------
+// ---- thinking and output limits ----
 
 test("a thinking request needs room for its budget; a tiny cap fails fast or clamps", () => {
   for (const maxTokens of [512, 1024]) {
@@ -790,20 +781,19 @@ test("a thinking request needs room for its budget; a tiny cap fails fast or cla
     );
   }
 
-  // The smallest workable cap clamps the budget below max_tokens.
+  // At the smallest workable cap, the thinking budget clamps below max_tokens.
   const smallest = wire({ model: OPUS_45, reasoning: "high", maxTokens: 1025 });
   assert.equal(smallest.json.thinking.budget_tokens, 1024);
   assert.ok(smallest.json.thinking.budget_tokens < smallest.json.max_tokens);
 
-  // Adaptive models and an explicit "off" never need a budget, so a tiny cap
-  // is not an error for them.
+  // Adaptive models and `off` need no budget, so a tiny cap is not an error.
   const adaptive = wire({ reasoning: "high", maxTokens: 512 });
   assert.deepEqual(adaptive.json.thinking, { type: "adaptive", display: "summarized" });
   const off = wire({ model: OPUS_45, reasoning: "off", maxTokens: 512 });
   assert.equal(off.json.thinking, undefined);
 });
 
-// ---- stop sequences ---------------------------------------------------------
+// ---- stop sequences ----
 
 test("stop sequences map to stop_sequences on both paths; an absent or empty list emits none", () => {
   for (const oauth of [true, false]) {

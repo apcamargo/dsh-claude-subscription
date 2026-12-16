@@ -1,6 +1,6 @@
 /**
- * The composer's quota indicator with its panel open: the mark at the model
- * seat and the popover it opens.
+ * The composer's open quota panel, with the mark at the model seat and its
+ * popover.
  *
  * @module scripts/images/indicator
  */
@@ -8,10 +8,10 @@
 import { MOCK, SHADOW, SPARK_PATH, page } from "./kit.mjs";
 
 /**
- * Deleted at hand-off: the seat (8px above the trigger), the trigger's hover wash
- * (it is the clicked state), and a panel that is opaque without a backdrop to
- * blur. The host's 0.5px elevation ring reads as a light halo on transparency, so
- * the set's one shadow replaces it.
+ * Demo-only geometry and state: an 8px gap above the trigger, a hover wash for
+ * the clicked state, and an opaque panel without backdrop blur. On transparency
+ * the host's 0.5px elevation ring reads as a light halo, so the shared shadow
+ * replaces it.
  */
 const DEMO = `
 .stage { display: inline-flex; flex-direction: column; align-items: flex-end; gap: 8px; }
@@ -35,7 +35,7 @@ const spark = (size) =>
 const windowRow = (label, percent) =>
   `<div class="dsh-cs-sWindow"><dt>${label}</dt><dd>${percent}%</dd><div class="dsh-cs-sBar"><div class="dsh-cs-sFill" style="width:${percent}%"></div></div></div>`;
 
-/** The mark: the neutral base with the clay layer clipped to the bottom (100 − used)%. */
+/** Neutral base with the clay layer clipped to the bottom (100 - used)%. */
 const mark = (used) =>
   `<svg viewBox="0 0 100 100" width="14" height="14" aria-hidden="true"><path d="${SPARK_PATH}" class="dsh-cs-pieDepleted dsh-cs-pieTrack"/><svg x="0" y="${used}" width="100" height="${100 - used}" viewBox="0 0 100 100" preserveAspectRatio="xMinYMax slice" overflow="hidden"><path d="${SPARK_PATH}" class="dsh-cs-spark"/></svg></svg>`;
 

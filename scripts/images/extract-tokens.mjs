@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 /**
- * Re-derives tokens.css from the installed dsh build: the web frontend's
- * stylesheet carries the theme's variables, one `body` block per mode. Run it when
- * the `engines.dsh` pin moves, then regenerate the figures.
+ * Re-derive `tokens.css` from the installed dsh build, whose frontend stylesheet
+ * defines the theme variables in one `body` block per mode. Run after changing
+ * the `engines.dsh` pin, then regenerate the figures.
  *
  *   node scripts/images/extract-tokens.mjs [path/to/app.asar]
  *
- * The default path is the macOS desktop install; DSH_ASAR overrides it.
+ * Defaults to the macOS desktop install. `DSH_ASAR` overrides it.
  *
  * @module scripts/images/extract-tokens
  */
@@ -18,12 +18,12 @@ const ASAR =
   process.env.DSH_ASAR ??
   "/Applications/DeepSeek Harness.app/Contents/Resources/app.asar";
 
-/** The asar container: a pickle-wrapped JSON header, then the file payloads. */
+/** ASAR container: a pickle-wrapped JSON header followed by file payloads. */
 function readArchive(path) {
   const buffer = readFileSync(path);
   const headerSize = buffer.readUInt32LE(4);
-  // The header is a pickle (a length, then JSON). The exact start/size pair
-  // varies by one or two padding words between packers, so probe it.
+  // The pickle header holds a length then JSON. Packers vary the start and size
+  // by a padding word or two, so probe a range of offsets and lengths.
   let header;
   let start = 8;
   let length = 0;
@@ -39,7 +39,6 @@ function readArchive(path) {
           length = headerSize - trim;
         }
       } catch {
-        // try the next alignment
       }
     }
   }
@@ -66,7 +65,7 @@ const stylesheets = archive.files
   .filter((entry) => entry.path.endsWith(".css"))
   .sort((a, b) => b.size - a.size);
 
-/** Every custom property of one selector in one stylesheet, later blocks winning. */
+/** Custom properties for one selector, with later blocks winning. */
 function variables(css, selector) {
   const seen = new Map();
   for (let i = 0; i < css.length;) {
@@ -102,10 +101,10 @@ for (const entry of stylesheets) {
 if (found === undefined) throw new Error(`${ASAR}: no stylesheet carries the theme variables`);
 
 const declaration = (map) => [...map].map(([name, value]) => `${name}:${value}`).join(";");
-const output = `/* The host theme's variables, light then dark, extracted from the installed
-   dsh build (${found.entry.path}). Regenerate with scripts/images/extract-tokens.mjs
-   when the \`engines.dsh\` pin moves. Committed so the figures can be rendered
-   without the app installed. */
+const output = `/* Host theme variables, light then dark, extracted from the installed dsh
+   build (${found.entry.path}). Regenerate with scripts/images/extract-tokens.mjs
+   after changing the \`engines.dsh\` pin. Committed so figures render without the
+   app installed. */
 body{${declaration(found.light)}}
 body[data-ds-dark-theme]{${declaration(found.dark)}}
 `;

@@ -1,6 +1,6 @@
 /**
- * The catalog engine: TTL gating, single-flight publishes, last-known-good,
- * unset on removal, and the published reading.
+ * Catalog engine tests: TTL checks, single-flight publishing, keeping the
+ * last good catalog, removal, and published output.
  * @module test/model-catalog.test.mjs
  */
 

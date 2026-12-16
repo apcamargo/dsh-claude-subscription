@@ -1,7 +1,7 @@
-/* The host theme's variables, light then dark, extracted from the installed
-   dsh build (/lib/welcome/welcome.css). Regenerate with scripts/images/extract-tokens.mjs
-   when the `engines.dsh` pin moves. Committed so the figures can be rendered
-   without the app installed. */
+/* Host theme variables, light then dark, extracted from the installed dsh
+   build (/lib/welcome/welcome.css). Regenerate with scripts/images/extract-tokens.mjs
+   after changing the `engines.dsh` pin. Committed so figures render without the
+   app installed. */
 body {
   --dsw-static-amber-100: rgb(254, 245, 231);
   --dsw-static-amber-400: rgb(247, 173, 49);

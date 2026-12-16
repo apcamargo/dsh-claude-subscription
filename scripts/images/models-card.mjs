@@ -1,13 +1,12 @@
 /**
- * The "Claude subscription" section of the Models page: one signed-in account,
- * its model list state, and the card's own save row.
- *
+ * The "Claude subscription" section of the Models page, with one signed-in
+ * account, its model list state, and the save row.
  * @module scripts/images/models-card
  */
 
 import { MOCK, SHADOW, page } from "./kit.mjs";
 
-/** Deleted at hand-off: the host's row card has no shadow, the set has one. */
+/** Demo-only shadow. The host row card has none. */
 const DEMO = `
 .dsh-cs-card { box-shadow: ${SHADOW}; }
 `;

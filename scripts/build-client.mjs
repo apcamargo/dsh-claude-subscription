@@ -1,24 +1,22 @@
 /**
- * Assemble the browser bundle (`lib/client.js`) from its sources.
+ * Build `lib/client.js` from `lib/client-models.js` and `lib/client-app.js`.
  *
- * The web frontend loads plugin clients as factory-form CJS: a single file that
- * calls `window.__ModuleLoader__.load({ id, factory })`, where the factory
- * receives the host's shared-module `require` (`react`, the dsh client packages).
- * This script inlines the pure helpers (`lib/client-models.js`) and the app
- * composition root (`lib/client-app.js`) by serializing their function sources,
- * so no bundler is involved and both sources stay the single points of truth.
+ * The host loads factory-form CJS clients through
+ * `window.__ModuleLoader__.load({ id, factory })`, with a shared-module `require`
+ * that supplies `react` and the dsh client packages. This script serializes the
+ * helpers and app root to function source. There is no bundler, and the two
+ * source files stay the source of truth.
  *
  * Run: node scripts/build-client.mjs
- * `npm test` rebuilds the bundle and fails when the committed file is stale.
+ * `npm test` runs this build first.
  */
 
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import * as models from "../lib/client-models.js";
 import { createClientApp, createOperations } from "../lib/client-app.js";
 
-// The client-module manifest keys every plugin by its package name, and the
-// module system materializes factories under that id, so the wrapper id must
-// match it exactly.
+// The client-module manifest keys factories by package name, so the wrapper id
+// must match.
 const pkgName = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).name;
 
 const HELPER_NAMES = [
@@ -26,13 +24,12 @@ const HELPER_NAMES = [
   "ACCOUNT_ROUTE_PREFIX",
   "CATALOG_PREFIX",
   "CATALOG_REFRESH_SUFFIX",
-  // The account-route id contract (lib/credentials.js re-exports it for the host
-  // half). isAccountRoute references ACCOUNT_ROUTE_PREFIX, so both are inlined.
+  // Account-route check. lib/credentials.js re-exports isAccountRoute, which
+  // reads ACCOUNT_ROUTE_PREFIX, so inline both.
   "isAccountRoute",
   "modelsPathFor",
-  // The command text contract (the tags and row prefixes lib/commands.js and
-  // lib/usage.js emit and the parsers match), plus the window labels the composer
-  // indicator keys its bands on.
+  // Command text that lib/commands.js and lib/usage.js emit and parse, plus
+  // window labels for the composer indicator.
   "USAGE_TAG",
   "ACCOUNT_TAG",
   "ACCOUNT_PREFIX",
@@ -46,11 +43,10 @@ const HELPER_NAMES = [
   "NO_USAGE_DATA",
   "EXTRA_LABEL",
   "FIVE_HOUR_LABEL",
-  // The cross-half sentence shared by the adapter's failure hint and the
-  // quota modal's second line (client-models.js owns the single spelling).
+  // Adapter failure hint and quota modal wording. client-models.js owns the spelling.
   "OTHER_ACCOUNTS_HINT",
-  // The browser needs these marker helpers and constants. It unsets the marker
-  // here; the host sets it.
+  // Quota-marker helpers and constants. The host sets the marker and the browser
+  // clears it.
   "QUOTA_MARKER_PATH",
   "unsetQuotaMarkerOp",
   "QUOTA_MARKER_FRESH_MS",
@@ -73,10 +69,10 @@ const HELPER_NAMES = [
   "parseAccountText",
   "splitExtra",
   "resetDetail",
-  // Not app dependencies: the app calls withoutClock (usage-card rows) and
-  // resetDetail calls both. The bundle serializes each function by source, so every
-  // module-level binding a helper reaches must be listed here too
-  // (test/client-bundle.test.mjs evaluates the bundle to catch a miss).
+  // Transitive helper dependencies. The app calls withoutClock for usage-card
+  // rows, and resetDetail calls withoutClock and countdownDuration. Serialized
+  // functions need every module-level binding they reference listed here too.
+  // test/client-bundle.test.mjs evaluates the bundle to catch misses.
   "withoutClock",
   "countdownDuration",
 ];
@@ -85,16 +81,15 @@ const helperSource = HELPER_NAMES.map((helperName) => {
   const value = models[helperName];
   if (value === undefined)
     throw new Error(`build-client: lib/client-models.js no longer exports ${helperName}`);
-  // Functions serialize as their source. Plain values as JSON literals.
   const source = typeof value === "function" ? value.toString() : JSON.stringify(value);
   return `const ${helperName} = ${source};`;
 }).join("\n");
 
 const appSource = createClientApp.toString();
-// The helper bag is derived from the app's own destructure. Inlining a name is not
-// enough: the app reads it from `helpers`, and a name left out of the bag is a
-// silent `undefined` at runtime that no deterministic test notices. So the bag and
-// the inlined set are checked against each other at build time.
+// The app reads helpers from the destructured `helpers` bag, not the inlined
+// bindings. Derive that bag and check it against HELPER_NAMES. A name in the bag
+// but missing there becomes an undeclared identifier in the generated factory
+// and throws a ReferenceError when the client loads.
 const helperBag = (() => {
   const destructure = /const\s*\{([^}]*)\}\s*=\s*helpers\b/.exec(appSource);
   if (destructure === null)
@@ -111,53 +106,48 @@ const helperBag = (() => {
   }
   return names;
 })();
-// createOperations is a module-level export of client-app.js (hoisted out of
-// createClientApp so tests can drive it). The bundle inlines it beside its caller,
-// which references it by name.
+// createOperations is module-level so tests can import it. Inline it beside its caller.
 const operationsSource = createOperations.toString();
-// The host's shared Tooltip primitive (the context meter's), a registered shared
-// module on current hosts. The require is guarded because the module is
-// host-mapped, not an npm dependency: a host build without it (or without the
-// Tooltip export) must degrade to a tooltip-less trigger, not fail the whole
-// client factory and take the Models-page card down with it.
+// The host maps the Tooltip primitive, so this require is guarded and has no
+// npm fallback. Without the module or its Tooltip export, the trigger renders
+// without a tooltip instead of failing the client factory and the Models-page
+// card with it.
 const primitivesSource =
   '(() => { try { return require("@deepseek-ai/dsh-client-ui-primitives/client"); } catch { return undefined; } })()';
-// Optional host store used to tell whether this plugin caused the failure.
-// Without it, the notice falls back to the Toast.
+// Optional host store for deciding whether a quota failure belongs to this
+// plugin. Without it, the notice falls back to Toast.
 const clientStoreSource =
   '(() => { try { return require("@deepseek-ai/dsh-client-store"); } catch { return undefined; } })()';
 
 const bundle = `/* eslint-disable */
 /* GENERATED by scripts/build-client.mjs. Edit lib/client-app.js and
-   lib/client-models.js, then run \`npm run build:client\`. Do not edit by hand. */
+   lib/client-models.js, then run \`npm run build:client\`. */
 /**
- * Browser half of the Claude subscription plugin: a model-list editor card on
- * the Settings → Models page, mounted through the \`settings.models.footer\`
- * slot. Usage and account cards render \`/claude-usage\` and
- * \`/claude-account\` results through the \`conversation.chat.commandview\`
- * slot (keyed by the command name). And a 5-hour usage mark sits before the model
- * selector (\`conversation.input.right\`),
- * depleted by utilization, fed from the usage card's localStorage cache and
- * from the host's published usage snapshots (the self-refresh pulls). The
- * models card reads and writes the
- * volatile \`provider\` section of this plugin's settings document, the same
- * section the host adapter serves, so an edit reaches the next model listing
- * without a restart.
+ * Browser half of the Claude subscription plugin.
  *
- * The official Models page editor card is reserved for the first-party
- * \`llm-deepseek\` / \`llm-pi-ai\` namespaces (any other configurable provider
- * renders a stub), which is why this plugin ships its own card.
+ * The model-list editor mounts in \`settings.models.footer\` on the Settings → Models
+ * page. Usage and account cards render \`/claude-usage\` and \`/claude-account\`
+ * results through \`conversation.chat.commandview\`, keyed by command name. A
+ * 5-hour mark before the model selector at \`conversation.input.right\` depletes
+ * as utilization rises. It reads the usage card's localStorage cache and the
+ * host-published snapshots from self-refresh pulls.
  *
- * Loaded by the web frontend's module loader as a factory-form CJS bundle. The
- * host maps shared modules (\`react\`, the dsh client packages) into \`require\`.
+ * The models card reads and writes the volatile \`provider\` section of this
+ * plugin's settings document, which the host adapter serves. An edit reaches the
+ * next model listing without a restart. The official Models page editor handles
+ * only the first-party \`llm-deepseek\` / \`llm-pi-ai\` namespaces and renders a
+ * stub for other configurable providers, so the plugin ships its own card.
+ *
+ * The web frontend loads this factory-form CJS bundle with \`react\` and shared
+ * dsh client packages mapped into \`require\`.
  */
 window.__ModuleLoader__.load({
 	id: ${JSON.stringify(pkgName)},
 	factory: (require) => {
 		const React = require("react");
-		// Both are host-mapped, not npm dependencies, and a host may leave react-dom
-		// unmapped: a missing one must degrade (the app already tolerates ReactDOM ===
-		// undefined), never take the whole client factory and every slot entry down.
+		// React and react-dom are host-mapped, not npm dependencies, and a host may
+		// leave react-dom unmapped. The app tolerates an undefined ReactDOM. A
+		// missing module must not fail the client factory or drop its slot entries.
 		const ReactDOM = (() => { try { return require("react-dom"); } catch { return undefined; } })();
 ${helperSource}
 		const createOperations = ${operationsSource};
