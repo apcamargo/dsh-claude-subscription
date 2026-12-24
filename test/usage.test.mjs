@@ -1,6 +1,6 @@
 /**
- * Plan usage queries and rendering for `/claude-usage`, with injected fetch
- * and no network or credentials.
+ * Plan usage queries and rendering for `/claude-usage`, with injected fetch and no network or
+ * credentials.
  * @module test/usage.test.mjs
  */
 
@@ -237,8 +237,7 @@ test("formatUsage renders the quota windows, flat keys, and extra usage in rank 
 });
 
 test("a plan without a session window reports no 5-hour row", () => {
-  // A verified Ultra account reports weekly windows and no `five_hour` or
-  // session limits.
+  // A verified Ultra account reports weekly windows and no `five_hour` or session limits.
   const payload = {
     limits: [{ kind: "weekly", group: "weekly", percent: 23 }],
     five_hour: null,
@@ -350,8 +349,8 @@ test("the usage bar clamps but the reported percent does not", () => {
 });
 
 test("a disabled extra-usage pool renders no row, while spend still reports", () => {
-  // `disabled` is a setting, not usage. A never-enabled account gets no row,
-  // even at zero utilization.
+  // `disabled` is a setting, not usage. A never-enabled account gets no row, even at zero
+  // utilization.
   for (const extra_usage of [{ is_enabled: false }, { is_enabled: false, utilization: 0 }]) {
     assert.deepEqual(
       formatUsage({ five_hour: { utilization: 1 }, extra_usage }).filter((line) =>
@@ -441,8 +440,8 @@ test("usageSnapshot shapes the payload with epochs and explicit nulls", () => {
     "the ISO stamp becomes an epoch",
   );
   assert.equal(snapshot.windows[1].resetsAt, undefined, "no resets_at stays absent, not NaN");
-  // The snapshot includes explicit nulls because the settings merge replaces
-  // values by key. An omitted key keeps the previous fetch's value forever.
+  // The snapshot includes explicit nulls because the settings merge replaces values by key. An
+  // omitted key keeps the previous fetch's value forever.
   assert.equal(
     snapshot.extra,
     "[██░░░░░░░░░░░░░░░░░░] 8% used · enabled · spent 2.50 USD · monthly cap 10.00 USD",
@@ -471,9 +470,8 @@ test("usageOp targets the account's path and treats extra nulls as content", () 
 // ---- refresh engine ----
 
 /**
- * Build an engine harness with a verify-load-like settings service, a
- * credential stub, and abort-aware fetch. The counter advances once per usage
- * round, including the profile call.
+ * Build an engine harness with a verify-load-like settings service, a credential stub, and
+ * abort-aware fetch. The counter advances once per usage round, including the profile call.
  */
 function engineHarness({
   payload = ENGINE_PAYLOAD,
@@ -714,9 +712,8 @@ test("clear drops an account's snapshot and stays a no-op when absent", async ()
 });
 
 test("clear withdraws a scheduled refresh, and a re-login publishes again", async () => {
-  // On sign-out, the credential record change schedules a fetch via
-  // requestRefresh. The command then clears the snapshot. That run must stay
-  // silent and not republish an empty snapshot.
+  // On sign-out, the credential record change schedules a fetch via requestRefresh. The command
+  // then clears the snapshot. That run must stay silent and not republish an empty snapshot.
   let credential;
   const grants = { resolve: async () => credential };
   const { engine, mutates, fetchCalls } = engineHarness({ minIntervalMs: 100, grants });
@@ -737,8 +734,8 @@ test("clear withdraws a scheduled refresh, and a re-login publishes again", asyn
 });
 
 test("a clear during an in-flight fetch suppresses the completed publish", async () => {
-  // Logout can race the usage endpoints. A later-completing fetch must not
-  // restore `usage.snapshots.<route>`. A later sign-in must still publish.
+  // Logout can race the usage endpoints. A later-completing fetch must not restore
+  // `usage.snapshots.<route>`. A later sign-in must still publish.
   const route = "claude-subscription-111111111111";
   const sections = new Map();
   const mutates = [];

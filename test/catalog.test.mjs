@@ -1,6 +1,6 @@
 /**
- * Runtime catalog mapping, saved-list resolution, behavior heuristics, and
- * harness projection. Each route reads the catalog separately.
+ * Runtime catalog mapping, saved-list resolution, behavior heuristics, and harness projection. Each
+ * route reads the catalog separately.
  * @module test/catalog.test.mjs
  */
 

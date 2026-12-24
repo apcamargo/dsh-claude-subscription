@@ -1,9 +1,8 @@
 /**
- * Tests the command cards' keyed `conversation.chat.commandview`
- * registrations and what they render for success, error and unparseable
- * results. A node with `outcome: null` renders nothing. The host keeps it
- * open while the handler runs, so a placeholder would paint a box just before
- * the card appears.
+ * Tests the command cards' keyed `conversation.chat.commandview` registrations and what they render
+ * for success, error and unparseable results. A node with `outcome: null` renders nothing. The host
+ * keeps it open while the handler runs, so a placeholder would paint a box just before the card
+ * appears.
  * @module test/client-command-cards.test.mjs
  */
 
@@ -23,8 +22,8 @@ const USAGE = [
   "Plan: Pro",
   "5-hour:      [██████░░░░░░░░░░░░░░] 34% used · resets in 3h 19m",
   "Weekly:      [█░░░░░░░░░░░░░░░░░░░] 5% used · resets in 4d 3h",
-  // The host pads values to the longest label, "Weekly (Fable only)", so this
-  // row starts with padding.
+  // The host pads values to the longest label, "Weekly (Fable only)", so this row starts with
+  // padding.
   "Extra usage:         [██░░░░░░░░░░░░░░░░░░] 8% used · enabled · spent 2.50 USD · monthly cap 10.00 USD",
   "Observed: 2020-01-01T12:00:00.000Z",
 ].join("\n");
@@ -255,8 +254,8 @@ test("a usage result feeds the indicator cache only when it names its route", ()
     assert.equal(cached.windows[0].percent, 34);
     assert.equal(cached.observedAt, Date.parse("2020-01-01T12:00:00.000Z"));
 
-    // An account route is a hash. Without a Route row the result cannot name
-    // its account, and guessing would show another account's quota.
+    // An account route is a hash. Without a Route row the result cannot name its account, and
+    // guessing would show another account's quota.
     storage.setItem(cacheKey(), "sentinel");
     registered["claude-usage"].component({
       node: { name: "claude-usage", outcome: { kind: "success", text: "Claude usage\nPlan: Pro" } },

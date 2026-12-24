@@ -1,6 +1,6 @@
 /**
- * Maps Anthropic SSE events to harness chunks, using in-memory streams with
- * no network or credentials.
+ * Maps Anthropic SSE events to harness chunks, using in-memory streams with no network or
+ * credentials.
  * @module test/stream.test.mjs
  */
 
@@ -440,8 +440,8 @@ test("stop_details explanations surface in unrecognized-stop failures", async ()
 });
 
 /**
- * Build a body that yields a full SSE transcript and completes the reply,
- * then errors on the next pull (upstream #37).
+ * Build a body that yields a full SSE transcript and completes the reply, then errors on the next
+ * pull (upstream #37).
  */
 function sseErroringAfter(frames) {
   const payload = frames

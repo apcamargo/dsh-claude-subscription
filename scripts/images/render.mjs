@@ -1,8 +1,6 @@
 #!/usr/bin/env node
 /**
- * Regenerate the README figures in images/: one PNG per figure and theme, rendered
- * by headless Chromium at 2x from the plugin stylesheet and trimmed to a 24px
- * margin.
+ * Regenerate the README PNGs in `images/` with headless Chromium at 2x, trimmed to a 24px margin.
  *
  *   npm run images                 # every figure
  *   npm run images -- indicator    # one figure, by slug

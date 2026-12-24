@@ -59,7 +59,7 @@ A failed turn names the account with an invalid Claude sign-in and tells you to 
 
 ## Usage indicator
 
-When the selected model uses a subscription account, the composer shows a small Claude mark to the left of the model selector. The mark's fill drains as primary quota is used. Click it for quota details.
+When the selected model uses a subscription account, the composer shows a small Claude mark to the left of the model selector. The mark's fill drains as you use primary quota. Click it for quota details.
 
 <div align="center">
   <picture>

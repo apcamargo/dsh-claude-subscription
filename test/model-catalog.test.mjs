@@ -1,6 +1,6 @@
 /**
- * Catalog engine tests: TTL checks, single-flight publishing, keeping the
- * last good catalog, removal, and published output.
+ * Catalog engine tests: TTL checks, single-flight publishing, keeping the last good catalog,
+ * removal, and published output.
  * @module test/model-catalog.test.mjs
  */
 

@@ -1,10 +1,9 @@
 /**
- * Apply a settings path operation. `set` creates missing parents. `unset`
- * removes the leaf and ignores missing paths.
+ * Apply a settings path operation. `set` creates missing parents. `unset` removes the leaf and
+ * ignores missing paths.
  * @param {unknown} value - Document or subtree to update.
  * @param {string[]} path - Path from the document root.
- * @param {{ op: string, value?: unknown }} op - Operation to apply, with the
- *   value for `set`.
+ * @param {{ op: string, value?: unknown }} op - Operation to apply, with the value for `set`.
  * @returns {unknown} Updated document or subtree. The input is not mutated.
  */
 export function applyPathOp(value, path, op) {

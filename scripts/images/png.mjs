@@ -1,7 +1,7 @@
 /**
- * Minimal PNG support for trimming screenshots. It handles 8-bit RGBA,
- * non-interlaced images, as Chromium captures them. The plugin has no runtime
- * dependencies, so this helper uses only Node built-ins.
+ * Minimal PNG support for trimming screenshots. It handles 8-bit RGBA, non-interlaced images, as
+ * Chromium captures them. The plugin has no runtime dependencies, so this helper uses only Node
+ * built-ins.
  *
  * @module scripts/images/png
  */
@@ -27,7 +27,6 @@ function crc32(buffer) {
   return ~c >>> 0;
 }
 
-/** One chunk: length, type, payload, and a CRC over the type and payload. */
 function chunk(type, payload) {
   const length = Buffer.alloc(4);
   length.writeUInt32BE(payload.length);
@@ -132,8 +131,8 @@ export function encode(image) {
 }
 
 /**
- * Return the bounding box of pixels with alpha above `threshold`, or undefined
- * if the image is fully transparent.
+ * Return the bounding box of pixels with alpha above `threshold`, or undefined if the image is
+ * fully transparent.
  * @param {{ width: number, height: number, data: Buffer }} image
  * @param {number} threshold 0-255
  */

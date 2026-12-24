@@ -1,6 +1,5 @@
 /**
- * Find a headless Chromium for the README screenshots, rendered with the app's
- * engine.
+ * Find a headless Chromium for the README screenshots, rendered with the app's engine.
  *
  * @module scripts/images/browser
  */
@@ -39,8 +38,8 @@ function playwrightShells() {
 }
 
 /**
- * Find a headless browser and its flags. `CHROME` overrides the search and
- * accepts a plain Chrome install.
+ * Find a headless browser and its flags. `CHROME` overrides the search and accepts a plain Chrome
+ * install.
  * @returns {{ path: string, flags: string[] }}
  */
 export function findBrowser() {

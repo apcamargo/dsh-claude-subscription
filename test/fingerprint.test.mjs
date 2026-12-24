@@ -1,6 +1,6 @@
 /**
- * Fingerprint helpers: XXH64 vectors, cch attestation, pinned beta profiles,
- * and the billing header.
+ * Fingerprint helpers: XXH64 vectors, cch attestation, pinned beta profiles, and the billing
+ * header.
  * @module test/fingerprint.test.mjs
  */
 
@@ -20,8 +20,7 @@ import {
 const enc = new TextEncoder();
 const hex = (v) => v.toString(16).padStart(16, "0");
 
-// XXH64 seed-0 vectors from Cyan4973/xxHash, checked against Bun's native
-// xxHash64 (836/836).
+// XXH64 seed-0 vectors from Cyan4973/xxHash, checked against Bun's native xxHash64 (836/836).
 const VECTORS = [
   ["", 0n, "ef46db3751d8e999"],
   ["a", 0n, "d24ec4f1a98c6e5b"],
@@ -81,8 +80,8 @@ test("the cch attestation matches an independent reference for non-BMP body text
 });
 
 test("the billing header fingerprint salts the first user message", () => {
-  // The fingerprint reads msg[4], msg[7], and msg[20]. These messages differ at
-  // msg[7] and reach msg[20].
+  // The fingerprint reads msg[4], msg[7], and msg[20]. These messages differ at msg[7] and reach
+  // msg[20].
   const one = createClaudeBillingHeader("hello world, this is a long enough message");
   const two = createClaudeBillingHeader("hello wbrld, this is a long enough message");
   const version = new RegExp(`cc_version=${claudeCodeVersion}\.[0-9a-f]{3}`).exec(one)?.[0];

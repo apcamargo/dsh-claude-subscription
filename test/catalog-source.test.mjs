@@ -1,6 +1,6 @@
 /**
- * Catalog source parsing and fetching: document envelopes, first-party
- * filtering, and request shape.
+ * Catalog source parsing and fetching: document envelopes, first-party filtering, and request
+ * shape.
  * @module test/catalog-source.test.mjs
  */
 

@@ -1,11 +1,7 @@
 /**
- * Load the plugin through the real cordis runtime with mocked DSH services.
- * It covers inject resolution, Config parsing, per-route adapters, OAuth staging
- * against a stubbed token endpoint, the account mirror and routes, command
- * handlers with and without accounts, usage and catalog engines, and disposal.
- *
- * The run is network-free: no browser opens (`openBrowser: false`) and every
- * fetch target is stubbed.
+ * Smoke test that loads the plugin through the real cordis runtime with no network. Mocks DSH
+ * services (config, adapters, OAuth staging, account mirror, commands, usage/catalog engines, and
+ * disposal).
  *
  * Run: node scripts/verify-load.mjs
  */
@@ -35,8 +31,8 @@ function makeServices() {
   const llm = {
     registerAdapter(routes, adapter) {
       registered.adapters.push({ routes, adapter });
-      // The real registry snapshots providerInfo at registration and on replace.
-      // The picker shows the latest snapshot's name.
+      // The real registry snapshots providerInfo at registration and on replace. The picker shows
+      // the latest snapshot's name.
       for (const route of routes) registered.published.set(route, adapter.providerInfo(route).name);
       for (const route of routes) registered.liveAdapters.add(route);
       const label = `adapter:${routes.join(",")}`;
@@ -44,8 +40,8 @@ function makeServices() {
         registered.disposed.push(label);
         for (const route of routes) registered.liveAdapters.delete(route);
       };
-      // The real handle's `replace(next)` re-asserts the route set. A changed
-      // picker heading publishes through it.
+      // The real handle's `replace(next)` re-asserts the route set. A changed picker heading
+      // publishes through it.
       disposer.replace = (next) => {
         registered.replaces.push({ routes: next });
         for (const route of next) registered.published.set(route, adapter.providerInfo(route).name);
@@ -84,8 +80,7 @@ function makeServices() {
       return [...records].map(([key, record]) => ({ key, kind: record.kind }));
     },
     async modifyRecord(key, mutate) {
-      // Returning undefined from the mutation skips the write, as in the real
-      // store.
+      // Returning undefined from the mutation skips the write, as in the real store.
       const current = records.get(key);
       const next = await mutate(current);
       if (next === undefined) return current;
@@ -107,9 +102,8 @@ function makeServices() {
       registered.disposers.push(disposer);
       return disposer;
     },
-    // Command handlers must not start OAuth. Section 4 runs the flow against a
-    // stubbed endpoint. This `begin` records the request and returns a cancelled
-    // result.
+    // Command handlers must not start OAuth. Section 4 runs the flow against a stubbed endpoint.
+    // This `begin` records the request and returns a cancelled result.
     async begin(request) {
       registered.beginRequests.push(request);
       return { status: "cancelled" };
@@ -123,9 +117,8 @@ function makeServices() {
   };
 
   const userQuestions = {
-    // Sections can set `answer` to a function that returns a response. Without
-    // it, `ask` throws ASK_CANCELLED and commands that ask for confirmation stop
-    // before touching the store.
+    // Sections can set `answer` to a function that returns a response. Without it, `ask` throws
+    // ASK_CANCELLED and commands that ask for confirmation stop before touching the store.
     answer: undefined,
     async ask(request) {
       if (this.answer === undefined) {
@@ -135,11 +128,8 @@ function makeServices() {
     },
   };
 
-  // Settings service for the plugin's inner inject. `describe()` runs
-  // synchronously on the host and returns the projected section. `mutate()`
-  // applies path ops of any depth. applyPathOp creates intermediate objects and
-  // honors dict fields. While an entry's fiber is still starting, `describe()`
-  // omits it and the service refuses writes (`hideEntry`).
+  // Mock settings service. `hideEntry` hides the section from `describe()`, mimicking the
+  // pre-activation window when writes fail.
   const settingsState = { hideEntry: false };
   const sections = new Map();
   const revisions = new Map();
@@ -270,7 +260,7 @@ globalThis.fetch = async (url) => {
     return jsonResponse(PROFILE_FIXTURE);
   if (target === "https://api.anthropic.com/api/model_selector/cc")
     return jsonResponse(CATALOG_FIXTURE);
-  // Fail closed: the run is network-free, so any unstubbed URL throws.
+  // Nothing should reach the network, so any unstubbed URL fails.
   throw new Error(`unexpected fetch ${target}`);
 };
 
@@ -296,10 +286,10 @@ const seededCatalog = {
   ),
 };
 
-// Mount as a loader would, with raw config going through the plugin's Config.
-// Passing an already-parsed value would validate the volatile wrapper again
-// and fail. The seeded catalog stands in for a prior snapshot because this
-// settings mock does not feed volatile writes back into the mounted config.
+// Mount as a loader would, with raw config going through the plugin's Config. Passing an
+// already-parsed value would validate the volatile wrapper again and fail. The seeded catalog
+// stands in for a prior snapshot because this settings mock does not feed volatile writes back into
+// the mounted config.
 const rawConfig = {
   debug: true,
   extraBetas: ["test-beta-0001"],
@@ -325,8 +315,8 @@ assert.equal(plugin.Config({}).systemPromptUpdates, true);
 assert.equal(plugin.Config({ systemPromptUpdates: false }).systemPromptUpdates, false);
 
 // 1b. Model discovery registers for the settings namespace and serves the
-// built-in catalog to the browser card's "Fetch models". A discovery call
-// without `ping:` does not refresh an account.
+// built-in catalog to the browser card's "Fetch models". A discovery call without `ping:` does not
+// refresh an account.
 {
   const discovery = registered.discovery.find(
     (candidate) => candidate.ns === "claude-subscription",
@@ -347,8 +337,8 @@ assert.equal(plugin.Config({ systemPromptUpdates: false }).systemPromptUpdates, 
 }
 
 // 2. The authorization flow registers under the login staging key. The account's
-// route depends on its identity, known only after the OAuth exchange. The host
-// authorization seam confirms the commit it observed on the flow's own key.
+// route depends on its identity, known only after the OAuth exchange. The host authorization seam
+// confirms the commit it observed on the flow's own key.
 assert.equal(registered.flows.length, 1);
 assert.equal(registered.flows[0].key, "claude-subscription/login-staging");
 assert.equal(registered.flows[0].methods[0].id, "oauth");
@@ -382,8 +372,8 @@ assert.equal(registered.flows[0].methods[0].id, "oauth");
 }
 
 // 4. The full flow runs against a stubbed token endpoint. Its session commits the
-// grant to the staging key, and the flow then stores the account on the hash
-// route for its identity.
+// grant to the staging key, and the flow then stores the account on the hash route for its
+// identity.
 const flow = registered.flows[0];
 const committed = [];
 {
@@ -413,8 +403,8 @@ const committed = [];
       prompt: async () => "verify-code",
       commit: async (record) => {
         committed.push(record);
-        // The real seam writes through credentials and fires the store event. This
-        // harness does both by hand.
+        // The real seam writes through credentials and fires the store event. This harness does
+        // both by hand.
         await services.credentials.modifyRecord(flow.key, () => record);
         ctx.emit("credentials/record-updated", flow.key);
       },
@@ -438,8 +428,8 @@ const committed = [];
   assert.equal(stored.kind, "grant");
   assert.equal(stored.payload.email, "verify@example.com");
   assert.ok(Number.isFinite(stored.payload.addedAt), "the adopted grant carries its sign-in order");
-  // The flow leaves the staging record for the seam's post-attempt check. The
-  // command's finally block removes it.
+  // The flow leaves the staging record for the seam's post-attempt check. The command's finally
+  // block removes it.
   assert.ok(
     await services.credentials.readRecord("claude-subscription/login-staging"),
     "the flow leaves the staging record for the command to retire",
@@ -447,8 +437,7 @@ const committed = [];
 }
 
 // 4b. The adopted account's record event resyncs routes and writes the display
-// mirror. This fake store does not fire `credentials/record-updated`, so the
-// harness emits it.
+// mirror. This fake store does not fire `credentials/record-updated`, so the harness emits it.
 ctx.emit("credentials/record-updated", `claude-subscription/${FIRST_ROUTE}`);
 await settle(150);
 {
@@ -473,8 +462,8 @@ assert.match(adapter.providerInfo(FIRST_ROUTE).name, /^Claude (subscription|Max)
 
 // 5. Catalog access and the OAuth capability declaration for this route.
 {
-  // The record event fetched the fixture selector. Wait for the background
-  // publish before reading the models.
+  // The record event fetched the fixture selector. Wait for the background publish before reading
+  // the models.
   await settle(400);
   const models = await adapter.listModels(FIRST_ROUTE);
   assert.equal(models.length, 4);
@@ -482,8 +471,8 @@ assert.match(adapter.providerInfo(FIRST_ROUTE).name, /^Claude (subscription|Max)
   const info = await adapter.resolveModel(FIRST_ROUTE, "claude-opus-5-5", undefined);
   assert.equal(info.context.contextWindow, 1000000);
   assert.equal(info.reasoning.defaultEffort, "medium");
-  // The catalog leaves prompt-update capability unset. prepareCall declares it for
-  // every model on this OAuth route.
+  // The catalog leaves prompt-update capability unset. prepareCall declares it for every model on
+  // this OAuth route.
   assert.equal(info.systemPromptUpdate, undefined);
 }
 // 6. Credential round trip. The stored grant serves prepareCall.
@@ -493,8 +482,8 @@ assert.equal(typeof prepared.stream, "function");
 assert.equal(prepared.model.systemPromptUpdate, "in-history");
 
 // 6b. With an account stored, every handler runs again. A dismissed
-// confirmation (`ASK_CANCELLED`) stops login and logout before they touch the
-// grant. `/claude-usage` fetches the plan endpoints with the stored token.
+// confirmation (`ASK_CANCELLED`) stops login and logout before they touch the grant.
+// `/claude-usage` fetches the plan endpoints with the stored token.
 {
   let usageOutcome;
   let accountOutcome;
@@ -593,8 +582,8 @@ assert.ok(
   await settings.mutate("claude-subscription", [
     { op: "set", path: ["accounts", "models", SECOND_ROUTE], value: [{ id: "claude-haiku-4-5" }] },
   ]);
-  // A confirmed logout deletes the second account's record, removes its route, and
-  // drops its usage snapshot.
+  // A confirmed logout deletes the second account's record, removes its route, and drops its usage
+  // snapshot.
   userQuestions.answer = (request) => ({
     answers: request.questions.map((question) => ({ id: question.id, selected: ["Sign out"] })),
   });
@@ -658,9 +647,8 @@ assert.ok(
 }
 
 // 6d. The mirror sync survives the mount-time race with the plugin's fiber. The
-// real settings service projects only active fibers, so a sync after mount is
-// refused ("no longer configurable") and must retry until `describe()` returns
-// the entry.
+// real settings service projects only active fibers, so a sync after mount is refused
+// ("no longer configurable") and must retry until `describe()` returns the entry.
 {
   const untouched = settings.mutates.length;
   settingsState.hideEntry = true;
@@ -673,8 +661,8 @@ assert.ok(
 }
 
 // 6e. A ping publishes the signed-in account's snapshot into its per-account
-// section, and an immediate re-ping is blocked by the cooldown. The persisted
-// sections must also survive the Config schema at mount.
+// section, and an immediate re-ping is blocked by the cooldown. The persisted sections must also
+// survive the Config schema at mount.
 {
   const discovery = registered.discovery.find(
     (candidate) => candidate.ns === "claude-subscription",
@@ -687,9 +675,8 @@ assert.ok(
     usageWrites().filter(
       (call) => call.ops[0].path[2] === FIRST_ROUTE && call.ops[0].value.plan !== null,
     );
-  // The logout above triggered a usage refresh through this account's record
-  // event, so this ping falls inside the per-account fetch floor. The fetch is
-  // scheduled, so wait it out.
+  // The logout above triggered a usage refresh through this account's record event, so this ping
+  // falls inside the per-account fetch floor. The fetch is scheduled, so wait it out.
   await discovery.handler({ provider: `ping:${FIRST_ROUTE}` });
   const deadline = Date.now() + 35_000;
   while (accountSnapshot().length === 0 && Date.now() < deadline) await settle(250);
@@ -733,8 +720,8 @@ assert.ok(
 }
 
 // 6f. A retry scheduled before the mount window closed must not overwrite a newer
-// sync. The section generation moved on, so the stale retry returns without
-// writing and the newer route stays mirrored.
+// sync. The section generation moved on, so the stale retry returns without writing and the newer
+// route stays mirrored.
 {
   settingsState.hideEntry = true;
   ctx.emit("credentials/record-updated", `claude-subscription/${FIRST_ROUTE}`);
@@ -761,8 +748,8 @@ assert.ok(
   assert.ok(routes.includes(FIRST_ROUTE), "the older account is still mirrored");
 }
 
-// 6f2. When a request on an OAuth account hits a quota error with a long
-// Retry-After, the plugin stores the marker and refreshes usage.
+// 6f2. When a request on an OAuth account hits a quota error with a long Retry-After, the plugin
+// stores the marker and refreshes usage.
 {
   const allowFetch = globalThis.fetch;
   const exhaustedUsage = {
@@ -872,8 +859,8 @@ assert.ok(
 }
 
 // 6h. A post-logout ping for a removed route must not recreate its usage snapshot.
-// The discovery callback checks whether the route is still live and clears the
-// snapshot without fetching.
+// The discovery callback checks whether the route is still live and clears the snapshot without
+// fetching.
 {
   const discovery = registered.discovery.find(
     (candidate) => candidate.ns === "claude-subscription",
@@ -891,8 +878,8 @@ assert.ok(
   assert.equal(writesForRemovedRoute(), before, "a removed route's ping publishes no snapshot");
 }
 
-// 6h2. Logout must still remove the target route when settings writes are refused.
-// The route set comes from credentials.
+// 6h2. Logout must still remove the target route when settings writes are refused. The route set
+// comes from credentials.
 {
   await services.credentials.modifyRecord(`claude-subscription/${OTHER_ROUTE}`, () => ({
     kind: "grant",
@@ -949,11 +936,8 @@ assert.ok(
   assert.equal(registered.liveAdapters.has(OTHER_ROUTE), true, "the other account is unaffected");
 }
 
-// 6i. Cleanup removes the single-account usage field and an orphan snapshot even
-// when it first runs inside the mount window. An entry that `describe()` does
-// not show yet still needs cleanup, so the plugin retries the unset once it
-// becomes visible. `hideEntry` models that window, and this mounts a second
-// isolated instance with the legacy fields seeded.
+// 6i. Legacy single-account cleanup retries until the entry is visible (`hideEntry`).
+// Uses a second, isolated instance.
 {
   const windowHarness = makeServices();
   await windowHarness.settings.mutate("claude-subscription", [
@@ -1022,8 +1006,8 @@ assert.ok(
 }
 
 // 6j. The model catalog reads the account selector on demand, publishes it per
-// route, and projects it through discovery. The stored section also has to parse
-// through Config at mount.
+// route, and projects it through discovery. The stored section also has to parse through Config at
+// mount.
 {
   const discovery = registered.discovery.find(
     (candidate) => candidate.ns === "claude-subscription",
@@ -1086,8 +1070,8 @@ assert.ok(
     throw new Error(`unexpected fetch ${target}`);
   };
   try {
-    // A refresh asks the host to fetch this route's selector. The reply is the
-    // current reading, and the published write lands asynchronously.
+    // A refresh asks the host to fetch this route's selector. The reply is the current reading, and
+    // the published write lands asynchronously.
     await discovery.handler({ provider: `catalog:${CATALOG_ROUTE}#refresh` });
     const deadline = Date.now() + 5_000;
     const currentReading = () => settingsOf()?.catalog?.accounts?.[CATALOG_ROUTE];
@@ -1098,13 +1082,12 @@ assert.ok(
     assert.equal(reading.models[0].id, "claude-opus-5-5");
     assert.equal(reading.models[0].contextWindow, 1_000_000);
     assert.ok(Number.isFinite(reading.fetchedAt));
-    // A discovery call returns a list. This mock settings service does not push
-    // volatile updates back into the plugin's config, so unit tests cover the
-    // projection.
+    // A discovery call returns a list. This mock settings service does not push volatile updates
+    // back into the plugin's config, so unit tests cover the projection.
     const served = await discovery.handler({ provider: `catalog:${CATALOG_ROUTE}` });
     assert.ok(Array.isArray(served) && served.length > 0);
-    // An explicit refresh for a route that is not a live account takes the fallback
-    // and fetches the shared published reading.
+    // An explicit refresh for a route that is not a live account takes the fallback and fetches the
+    // shared published reading.
     await discovery.handler({ provider: "catalog:claude-subscription-000000000000#refresh" });
     const publishedDeadline = Date.now() + 5_000;
     while (settingsOf()?.catalog?.published === undefined && Date.now() < publishedDeadline)
@@ -1112,8 +1095,8 @@ assert.ok(
     assert.equal(settingsOf()?.catalog?.published?.models?.[0]?.id, "claude-sonnet-5-5");
     // The stored section survives Config parsing at mount.
     assert.doesNotThrow(() => plugin.Config({ catalog: settingsOf().catalog }));
-    // Removing an account outside `/claude-logout` also drops its reading and saved
-    // list through route reconciliation.
+    // Removing an account outside `/claude-logout` also drops its reading and saved list through
+    // route reconciliation.
     await settings.mutate("claude-subscription", [
       {
         op: "set",
@@ -1145,9 +1128,8 @@ assert.ok(
 }
 
 // 7. The cordis host runner drives disposal through its lifecycle, which this
-// harness does not replicate. The plugin itself disposes registrations only
-// when an account is gone, and account sync does that for the routes removed
-// above.
+// harness does not replicate. The plugin itself disposes registrations only when an account is
+// gone, and account sync does that for the routes removed above.
 assert.ok(
   registered.disposed.includes(`adapter:${SECOND_ROUTE}`),
   "the removed route was disposed by the account sync",
