@@ -1,17 +1,11 @@
 /**
- * Track which DSH releases this plugin has been tested against.
+ * Sync `compatibility.json` to `package.json`.
  *
- * `compatibility.json` is the source of truth. `supported` lists tested DSH
- * releases, `previews` lists accepted alpha/beta previews, and `latestTested` is
- * the version the development toolchain must match.
- *
- * `engines.dsh` and every `@deepseek-ai/dsh-*` peer dependency list the exact
- * union of tested versions, not a caret range. DSH checks `engines.dsh` first,
- * so every declaration must agree. Add a release to `compatibility.json` before
- * declaring it compatible.
- *
- * `@deepseek-ai/dsh-*` dev dependencies are pinned to `latestTested`, so tests run
- * on the qualifying release.
+ * `compatibility.json` fields:
+ * - `engines` is copied to `engines.dsh`, which limits where DSH loads the plugin. It must cover
+ *   every tested version.
+ * - `supported` and `previews` together set the `@deepseek-ai/dsh-*` peerDependencies.
+ * - `latestTested` pins the `@deepseek-ai/dsh-*` devDependencies.
  *
  * Usage:
  *   node scripts/compatibility.mjs [check]
@@ -96,9 +90,32 @@ export function testedVersions(compatibility) {
   return all;
 }
 
-/** Exact union written to engines.dsh and DSH peer dependencies. */
+/** Exact union written to DSH peer dependencies. */
 export function compatibilityRange(compatibility) {
   return testedVersions(compatibility).join(" || ");
+}
+
+/** Split an engines range into `[operator, bound]` pairs, throwing on unsupported syntax. */
+function parseRange(range) {
+  if (typeof range !== "string")
+    throw new Error("compatibility.json engines must be a range string");
+  return range.split(" ").map((comparator) => {
+    const match = /^(>=|<=|>|<)(.+)$/.exec(comparator);
+    if (match === null)
+      throw new Error(`unsupported engines comparator: ${JSON.stringify(comparator)}`);
+    const [, operator, bound] = match;
+    parseVersion(bound);
+    return [operator, bound];
+  });
+}
+
+/** Check whether `version` satisfies all comparators in `range` (with prereleases). */
+function inRange(version, range) {
+  return parseRange(range).every(([operator, bound]) => {
+    const order = compareVersions(version, bound);
+    if (order === 0) return operator.endsWith("=");
+    return operator.startsWith(">") ? order > 0 : order < 0;
+  });
 }
 
 function isDeepSeekDshDependency(name) {
@@ -110,8 +127,8 @@ function isExactVersion(value) {
 }
 
 /**
- * Return disagreements between the compatibility and package manifests. An empty
- * array means they agree.
+ * Return disagreements between the compatibility and package manifests. An empty array means they
+ * agree.
  */
 export function checkCompatibility(manifest, compatibility) {
   const problems = [];
@@ -122,8 +139,21 @@ export function checkCompatibility(manifest, compatibility) {
     return [error.message];
   }
   const engines = manifest.engines?.dsh;
-  if (engines !== range) {
-    problems.push(`engines.dsh is ${JSON.stringify(engines)}; expected ${JSON.stringify(range)}`);
+  if (engines !== compatibility.engines) {
+    problems.push(
+      `engines.dsh is ${JSON.stringify(engines)}; expected ${JSON.stringify(compatibility.engines)}`,
+    );
+  }
+  try {
+    for (const version of testedVersions(compatibility)) {
+      if (!inRange(version, compatibility.engines)) {
+        problems.push(
+          `tested version ${version} is outside engines ${JSON.stringify(compatibility.engines)}`,
+        );
+      }
+    }
+  } catch (error) {
+    problems.push(`compatibility.json engines is invalid: ${error.message}`);
   }
   for (const [name, value] of Object.entries(manifest.peerDependencies ?? {})) {
     if (isDeepSeekDshDependency(name) && value !== range) {
@@ -152,8 +182,9 @@ export function checkCompatibility(manifest, compatibility) {
 /** Copy compatibility declarations and the dev cohort into a manifest. */
 export function applyCompatibility(manifest, compatibility) {
   const range = compatibilityRange(compatibility);
+  parseRange(compatibility.engines);
   const next = structuredClone(manifest);
-  next.engines = { ...next.engines, dsh: range };
+  next.engines = { ...next.engines, dsh: compatibility.engines };
   for (const name of Object.keys(next.peerDependencies ?? {})) {
     if (isDeepSeekDshDependency(name)) next.peerDependencies[name] = range;
   }
@@ -196,7 +227,7 @@ function main() {
     if (problems.length > 0) {
       for (const problem of problems) console.error(`compatibility: ${problem}`);
       console.error(
-        "compatibility: run `node scripts/compatibility.mjs write` to sync package.json",
+        "compatibility: fix compatibility.json, or run `node scripts/compatibility.mjs write` to sync package.json",
       );
       process.exitCode = 1;
     } else {
@@ -217,8 +248,13 @@ function main() {
     if (argument === undefined)
       throw new Error("usage: node scripts/compatibility.mjs add <version>");
     const nextCompatibility = addTestedVersion(compatibility, argument);
+    const nextManifest = applyCompatibility(manifest, nextCompatibility);
     writeJson(compatibilityPath, nextCompatibility);
-    writeJson(manifestPath, applyCompatibility(manifest, nextCompatibility));
+    writeJson(manifestPath, nextManifest);
+    for (const problem of checkCompatibility(nextManifest, nextCompatibility)) {
+      console.error(`compatibility: ${problem}`);
+      process.exitCode = 1;
+    }
     console.log(
       `compatibility: added ${argument}; run \`npm install\` to pin the dev cohort, then \`npm test\``,
     );

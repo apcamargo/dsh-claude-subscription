@@ -106,18 +106,3 @@ npm run build:client
 # Regenerate README figures with local headless Chromium
 npm run images
 ```
-
-### DSH compatibility
-
-[`compatibility.json`](compatibility.json) tracks tested DSH versions in `supported`, `previews`, and `latestTested`. `engines.dsh` and the `@deepseek-ai/dsh-*` peer dependencies list that exact union, not a range. New releases stay unsupported until added. The matching dev dependencies are pinned to `latestTested`.
-
-After testing a new release:
-
-```sh
-node scripts/compatibility.mjs add 0.3.0-rc.4
-npm install
-npm test
-npm run verify
-```
-
-`npm run compatibility` checks that `compatibility.json`, declared ranges, and pinned dev dependencies agree. `npm test` runs the same check via [`test/compatibility.test.mjs`](test/compatibility.test.mjs).
