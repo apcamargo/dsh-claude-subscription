@@ -1,6 +1,6 @@
 /**
- * Command handlers with a scripted grant manager: credential resolution and
- * the text contract for `/claude-usage` and `/claude-account`. No network.
+ * Command handlers with a scripted grant manager: credential resolution and the text contract for
+ * `/claude-usage` and `/claude-account`. No network.
  * @module test/commands.test.mjs
  */
 
@@ -25,9 +25,11 @@ const API_KEY_NOTE = `${NOTE_PREFIX}API-key accounts have no plan quota. Usage i
  * Register the handlers with scripted dependencies.
  * @param {object} [options]
  * @param {object[]} [options.accounts] - Accounts from `grants.listAccounts()`.
- * @param {(request: object) => unknown} [options.resolve] - `grants.resolve()` answer per request. May throw.
+ * @param {(request: object) => unknown} [options.resolve] - `grants.resolve()` answer per request.
+ *   May throw.
  * @param {(route: string) => object} [options.describe] - `grants.describe()` answer.
- * @param {(answers: object[]) => object} [options.answer] - Option labels selected for each question.
+ * @param {(answers: object[]) => object} [options.answer] - Option labels selected for each
+ *   question.
  * @param {() => Promise<object>} [options.begin] - Authorization step result.
  */
 function mount({
@@ -223,8 +225,8 @@ test("a selected account option names its account, display label and all", async
 });
 
 test("a shared email keeps selector rows distinct while the plan stays dimmed", async () => {
-  // The selector returns labels, so shared emails need the organization.
-  // The plan cannot distinguish them.
+  // The selector returns labels, so shared emails need the organization. The plan cannot
+  // distinguish them.
   const accounts = [
     {
       route: FIRST_ROUTE,
@@ -271,8 +273,7 @@ test("a shared email keeps selector rows distinct while the plan stays dimmed", 
 });
 
 test("a shared email is reported as ambiguous instead of picking one account", async () => {
-  // Personal and Team accounts can share an id and email. Only the route
-  // distinguishes them.
+  // Personal and Team accounts can share an id and email. Only the route distinguishes them.
   const accounts = [
     {
       route: FIRST_ROUTE,
@@ -329,6 +330,19 @@ test("a second /claude-login is refused while the active attempt can still finis
   release();
   assert.equal((await first).kind, "success");
   assert.equal(calls.deleteStaging, 1, "only the completed attempt cleans up its staging record");
+});
+
+test("/claude-login hands the pasted code to the sign-in flow", async () => {
+  let pasted;
+  const { run } = mount({
+    begin: async ({ interaction }) => {
+      pasted = await interaction.prompt({ message: "Paste the code" });
+      return { status: "cancelled" };
+    },
+    answer: () => ["code-from-user"],
+  });
+  await run("claude-login");
+  assert.equal(pasted, "code-from-user");
 });
 
 test("/claude-logout removes the account and rejects unknown options", async () => {

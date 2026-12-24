@@ -1,6 +1,6 @@
 /**
- * Adapter and OAuth login integration tests against mock servers, with an
- * in-memory credential store.
+ * Adapter and OAuth login integration tests against mock servers, with an in-memory credential
+ * store.
  * @module test/integration.test.mjs
  */
 
@@ -9,7 +9,7 @@ import test from "node:test";
 import http from "node:http";
 import { ALLOWANCE_429_BODY } from "./fixtures.mjs";
 import { createAdapter } from "../lib/adapter.js";
-import { LlmError } from "@deepseek-ai/dsh-llm";
+import { LlmError, attributionHeaders } from "@deepseek-ai/dsh-llm";
 import {
   allocateRoute,
   createGrantManager,
@@ -67,7 +67,6 @@ const GRANT = {
   orgName: "Example Org",
 };
 
-/** The identity-hashed route for the fixture grant. */
 const ROUTE = hashRoute(identityOf(GRANT));
 const KEY = keyOf(ROUTE);
 
@@ -360,6 +359,34 @@ test("an API-key 401 still uses the native AUTH code and copy", async () => {
   }
 });
 
+test("an API-key request carries the harness attribution headers", async () => {
+  const { store, adapter, config } = setup();
+  await store.modifyRecord(KEY, () => ({ kind: "api-key", key: "sk-ant-api03-example" }));
+  let observed;
+  const server = http.createServer((req, res) => {
+    observed = req.headers;
+    res.writeHead(400, { "Content-Type": "application/json" });
+    res.end("{}");
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  config.baseUrl = `http://127.0.0.1:${server.address().port}`;
+  try {
+    await assert.rejects(async () => {
+      for await (const _chunk of adapter.stream({
+        provider: ROUTE,
+        model: "claude-opus-5-5",
+        messages: [{ role: "user", content: [{ type: "text", text: "hello" }] }],
+      })) {
+      }
+    });
+    for (const [name, value] of Object.entries(attributionHeaders())) {
+      assert.equal(observed[name.toLowerCase()], value, name);
+    }
+  } finally {
+    server.close();
+  }
+});
+
 test("prepareCall declares in-history on OAuth for every model, and never on an API key", async () => {
   const oauth = setup();
   await oauth.store.modifyRecord(KEY, () => ({ kind: "grant", payload: GRANT }));
@@ -394,8 +421,8 @@ test("prepareCall declares in-history on OAuth for every model, and never on an 
 
 test("imageRequestTarget reports the projection the wire actually sends", () => {
   const { adapter } = setup();
-  // This route downscales, overriding dsh-llm 0.2.1's normalized passthrough
-  // default. A 48MP source lands at 4.19 megapixels, with a 1 MiB byte cap.
+  // This route downscales, overriding dsh-llm 0.2.1's normalized passthrough default. A 48MP source
+  // lands at 4.19 megapixels, with a 1 MiB byte cap.
   const huge = { attachmentId: "a1", width: 8000, height: 6000, bytes: 5_000_000 };
   const target = adapter.imageRequestTarget(ROUTE, "claude-opus-5-5", huge);
   assert.ok(
@@ -527,8 +554,8 @@ test("a stored OAuth grant resolves and streams against a local mock", async () 
     );
     assert.equal(observed.body.max_tokens, 64000);
     assert.match(observed.body.system[0].text, /cch=[0-9a-f]{5};/);
-    // The wire name is `_bash`. Streamed calls use the harness name so dispatch
-    // never sees the prefix.
+    // The wire name is `_bash`. Streamed calls use the harness name so dispatch never sees the
+    // prefix.
     assert.deepEqual(
       observed.body.tools.map((tool) => tool.name),
       ["_bash"],
@@ -580,13 +607,44 @@ test("a mid-stream connection reset classifies as TRANSPORT, not UNKNOWN", async
   }
 });
 
+test("an error event inside the stream keeps its class and names the plugin", async () => {
+  const { store, adapter, config } = setup();
+  await store.modifyRecord(KEY, () => ({ kind: "grant", payload: GRANT }));
+  const server = http.createServer((req, res) => {
+    res.writeHead(200, { "Content-Type": "text/event-stream" });
+    const error = { type: "error", error: { type: "overloaded_error", message: "Overloaded" } };
+    res.end(`event: error\ndata: ${JSON.stringify(error)}\n\n`);
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  config.baseUrl = `http://127.0.0.1:${server.address().port}`;
+  try {
+    await assert.rejects(
+      async () => {
+        for await (const _chunk of adapter.stream({
+          provider: ROUTE,
+          model: "claude-opus-5-5",
+          messages: [{ role: "user", content: [{ type: "text", text: "hello" }] }],
+        })) {
+        }
+      },
+      (error) => {
+        assert.ok(error instanceof LlmError);
+        assert.equal(error.code, "SERVER");
+        assert.equal(error.message, "claude-subscription: Overloaded");
+        return true;
+      },
+    );
+  } finally {
+    server.close();
+  }
+});
+
 test("a stale-consent 400 surfaces a re-login hint without changing its class", async () => {
   const { store, adapter, config } = setup();
   await store.modifyRecord(KEY, () => ({ kind: "grant", payload: GRANT }));
 
-  // Anthropic's stale-consent error for grants predating the current OAuth
-  // scope. Its wording matches no quota or auth rule, so it stays
-  // INVALID_REQUEST. The adapter appends a hint.
+  // Anthropic's stale-consent error for grants predating the current OAuth scope. Its wording
+  // matches no quota or auth rule, so it stays INVALID_REQUEST. The adapter appends a hint.
   const server = http.createServer((req, res) => {
     res.writeHead(400, { "Content-Type": "application/json" });
     res.end(
@@ -669,8 +727,8 @@ test("an API-key route's quota failure does not report account exhaustion", asyn
   const { store, adapter, config } = setup({}, { onQuotaExhausted: () => exhausted.push(true) });
   await store.modifyRecord(KEY, () => ({ kind: "api-key", key: "sk-ant-api03-example" }));
 
-  // API-key quota failures still classify QUOTA. An API key has no allowance
-  // window for the modal, so onQuotaExhausted cannot fire.
+  // API-key quota failures still classify QUOTA. An API key has no allowance window for the modal,
+  // so onQuotaExhausted cannot fire.
   const server = http.createServer((req, res) => {
     res.writeHead(429, {
       "Content-Type": "application/json",
@@ -784,8 +842,8 @@ test("a logout during an in-flight refresh is not resurrected", async () => {
   releaseRefresh();
 
   const credential = await pending;
-  // The in-flight request gets the fresh token, but the deletion stands.
-  // A refresh must never restore a logged-out credential.
+  // The in-flight request gets the fresh token, but the deletion stands. A refresh must never
+  // restore a logged-out credential.
   assert.equal(credential.oauth, true);
   assert.equal(credential.apiKey, "sk-ant-oat01-example-next");
   assert.equal(await store.readRecord(KEY), undefined);
@@ -1191,8 +1249,7 @@ test("a deleted account is reallocated on re-login: the same hash route, a fresh
 });
 
 test("route identity helpers", () => {
-  // Only the plugin's route id format yields an account route, not staging or
-  // foreign ids.
+  // Only the plugin's route id format yields an account route, not staging or foreign ids.
   assert.equal(routeOf("claude-subscription/login-staging"), undefined);
   assert.equal(
     routeOf("claude-subscription/claude-subscription-111111111111"),
@@ -1200,8 +1257,7 @@ test("route identity helpers", () => {
   );
   assert.equal(routeOf("other/claude-subscription"), undefined);
   assert.equal(routeOf("claude-subscription/claude-subscription-xyz"), undefined);
-  // Personal and Team accounts can share an id and email. The organization
-  // distinguishes them.
+  // Personal and Team accounts can share an id and email. The organization distinguishes them.
   const personal = identityOf({
     accountId: "acc-1",
     orgId: "org-personal",
@@ -1225,8 +1281,8 @@ test("route identity helpers", () => {
   );
   // Matches an independently computed SHA-256 digest.
   assert.equal(hashRoute(personal), "claude-subscription-d35a4913c1da");
-  // Grants without an identity get a random route. Others are always hashed,
-  // even as the only account.
+  // Grants without an identity get a random route. Others are always hashed, even as the only
+  // account.
   const random = allocateRoute({
     identity: {},
     accounts: [{ route: ROUTE, identity: identityOf({ accountId: "acc-1" }) }],
@@ -1298,37 +1354,40 @@ test("the login flow commits through the session and races paste against the cal
     throw new Error(`unexpected fetch ${url}`);
   };
 
-  const notices = [];
-  const session = {
-    signal: new AbortController().signal,
-    notify: (notice) => notices.push(notice),
-    prompt: async () => {
-      // The paste attempt resolves only after the callback has already won.
-      await new Promise((resolve) => setTimeout(resolve, 150));
-      return "code-from-paste";
-    },
-    commit: async () => {},
-  };
+  try {
+    const notices = [];
+    const session = {
+      signal: new AbortController().signal,
+      notify: (notice) => notices.push(notice),
+      prompt: async () => {
+        // The paste attempt resolves only after the callback has already won.
+        await new Promise((resolve) => setTimeout(resolve, 150));
+        return "code-from-paste";
+      },
+      commit: async () => {},
+    };
 
-  // The mock serves only the token endpoint. Drive the callback server by hand:
-  // extract the authorize URL and send the code.
-  const loginPromise = login({ session, openBrowser: false });
-  await new Promise((resolve) => setTimeout(resolve, 30));
-  assert.equal(notices.length, 1);
-  const authorizeUrl = new URL(notices[0].url);
-  assert.equal(authorizeUrl.origin, "https://claude.ai");
-  const state = authorizeUrl.searchParams.get("state");
-  const callback = await originalFetch(
-    `http://127.0.0.1:54545/callback?code=code-from-server&state=${state}`,
-  );
-  const page = await callback.text();
-  assert.match(page, /Authorization successful/);
-  assert.match(page, /for e@x\.com is now connected/);
-  const grant = await loginPromise;
+    // The mock serves only the token endpoint. Drive the callback server by hand: extract the
+    // authorize URL and send the code.
+    const loginPromise = login({ session, openBrowser: false });
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    assert.equal(notices.length, 1);
+    const authorizeUrl = new URL(notices[0].url);
+    assert.equal(authorizeUrl.origin, "https://claude.ai");
+    const state = authorizeUrl.searchParams.get("state");
+    const callback = await originalFetch(
+      `http://127.0.0.1:54545/callback?code=code-from-server&state=${state}`,
+    );
+    const page = await callback.text();
+    assert.match(page, /Authorization successful/);
+    assert.match(page, /for e@x\.com is now connected/);
+    const grant = await loginPromise;
 
-  assert.equal(tokenRequests, 1);
-  assert.equal(grant.access, "sk-ant-oat01-x");
-  globalThis.fetch = originalFetch;
+    assert.equal(tokenRequests, 1);
+    assert.equal(grant.access, "sk-ant-oat01-x");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
 
 // ---- token responses: fail fast, keep the old grant ----
@@ -1441,8 +1500,8 @@ test("a malformed refresh response leaves the stored grant intact", async () => 
 
 test("the login grant is accepted by a store that rejects undefined JSON members", async () => {
   const originalFetch = globalThis.fetch;
-  // Without an organization, some identity members would be undefined. Normalize
-  // the payload with `jsonImage` to pass the store's `assertJsonValue`.
+  // Without an organization, some identity members would be undefined. Normalize the payload with
+  // `jsonImage` to pass the store's `assertJsonValue`.
   globalThis.fetch = async () => ({
     ok: true,
     text: async () =>
@@ -1502,8 +1561,8 @@ test("a callback whose state does not match the login attempt is rejected", asyn
         notify: (notice) => {
           authorizeUrl = notice.url;
         },
-        // The seam withdraws the losing prompt via its signal. Ignoring the
-        // signal leaves that prompt pending.
+        // The seam withdraws the losing prompt via its signal. Ignoring the signal leaves that
+        // prompt pending.
         prompt: (prompt) =>
           new Promise((_resolve, reject) => {
             prompt.signal?.addEventListener("abort", () => reject(new Error("withdrawn")), {
@@ -1513,8 +1572,8 @@ test("a callback whose state does not match the login attempt is rejected", asyn
         commit: async () => {},
       };
       const loginPromise = login({ session, openBrowser: false });
-      // Login rejects when the callback answers, before the fetch resolves.
-      // Attach the catch when creating the promise.
+      // Login rejects when the callback answers, before the fetch resolves. Attach the catch when
+      // creating the promise.
       const settled = loginPromise.catch((error) => error);
       await new Promise((resolve) => setTimeout(resolve, 30));
       const state = new URL(authorizeUrl).searchParams.get("state");
