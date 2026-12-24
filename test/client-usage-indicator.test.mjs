@@ -160,7 +160,12 @@ const primitivesTooltip = ({ label, side, delayMs, disabled, portal, children })
 });
 
 /** Mount the client app with recording test doubles for slots. */
-function mount({ primitives = { Tooltip: primitivesTooltip }, storeFactory, remote, reactDom } = {}) {
+function mount({
+  primitives = { Tooltip: primitivesTooltip },
+  storeFactory,
+  remote,
+  reactDom,
+} = {}) {
   const stub = reactStub();
   const app = createClientApp({
     React: stub,
@@ -335,13 +340,11 @@ test("a spent weekly window depletes the mark and renames the tooltip", async ()
     { name: "no extra-usage pool", extra: null },
     {
       name: "an enabled but fully spent extra-usage pool",
-      extra:
-        "[████████████████████] 100% used · enabled · spent 40.00 USD · monthly cap 40.00 USD",
+      extra: "[████████████████████] 100% used · enabled · spent 40.00 USD · monthly cap 40.00 USD",
     },
     {
       name: "a disabled extra-usage pool",
-      extra:
-        "[██░░░░░░░░░░░░░░░░░░] 8% used · disabled · spent 2.50 USD · monthly cap 10.00 USD",
+      extra: "[██░░░░░░░░░░░░░░░░░░] 8% used · disabled · spent 2.50 USD · monthly cap 10.00 USD",
     },
   ];
   for (const { name, extra } of cases) {
@@ -364,11 +367,7 @@ test("a spent weekly window depletes the mark and renames the tooltip", async ()
       const tip = find(tree, (n) => n.type === primitivesTooltip);
       assert.equal(tip.props.label, "Weekly limit reached\nResets in 4d 17h", name);
       const button = find(tree, (n) => n.props?.className === "dsh-cs-pieBtn");
-      assert.equal(
-        button.props["aria-label"],
-        "Weekly limit reached (resets in 4d 17h)",
-        name,
-      );
+      assert.equal(button.props["aria-label"], "Weekly limit reached (resets in 4d 17h)", name);
       stub.runCleanups();
     });
   }
@@ -376,8 +375,7 @@ test("a spent weekly window depletes the mark and renames the tooltip", async ()
 
 test("an active extra-usage pool takes the mark from any spent plan-limit family", async () => {
   const observedAt = Date.now();
-  const extra =
-    "[██░░░░░░░░░░░░░░░░░░] 8% used · enabled · spent 2.50 USD · monthly cap 10.00 USD";
+  const extra = "[██░░░░░░░░░░░░░░░░░░] 8% used · enabled · spent 2.50 USD · monthly cap 10.00 USD";
   const cases = [
     {
       name: "a spent weekly overrides a five-hour window with room",
@@ -438,8 +436,7 @@ test("weekly quota with room keeps the 5-hour mark and tooltip", async () => {
   const cases = [
     {
       name: "an active extra-usage pool stays secondary",
-      extra:
-        "[██░░░░░░░░░░░░░░░░░░] 8% used · enabled · spent 2.50 USD · monthly cap 10.00 USD",
+      extra: "[██░░░░░░░░░░░░░░░░░░] 8% used · enabled · spent 2.50 USD · monthly cap 10.00 USD",
     },
     { name: "no extra-usage pool", extra: null },
   ];
@@ -514,9 +511,7 @@ test("a scoped weekly window drives the override when no general weekly exists",
     cacheKey(),
     JSON.stringify({
       plan: "Ultra",
-      windows: [
-        { label: "Weekly (Opus)", percent: 100, resetsAt: observedAt + 3 * 86_400_000 },
-      ],
+      windows: [{ label: "Weekly (Opus)", percent: 100, resetsAt: observedAt + 3 * 86_400_000 }],
       extra: null,
       observedAt,
     }),
@@ -1315,7 +1310,9 @@ async function mountNotice({
   const { registered, stub } = mount({
     primitives,
     storeFactory: () => store,
-    ...(detached ? {} : { remote: { settings: operations.remoteSettings, $on: operations.onEvent } }),
+    ...(detached
+      ? {}
+      : { remote: { settings: operations.remoteSettings, $on: operations.onEvent } }),
   });
   const notice = registered["shell.quota-notice"];
   if (!primitive) assert.ok(notice, "the registration exists even without the shared Modal");
@@ -1393,7 +1390,9 @@ test("a second signed-in account adds the others hint as the modal's second line
 });
 
 test("displaying the notice consumes the marker and keeps the modal visible", async () => {
-  const { stub, operations, store, render, types } = await mountNotice({ rawMarker: rawMarkerNow() });
+  const { stub, operations, store, render, types } = await mountNotice({
+    rawMarker: rawMarkerNow(),
+  });
   render();
   await settle(5);
   const unset = operations.mutates.find((call) => call.ops[0]?.op === "unset");
@@ -1424,9 +1423,7 @@ test("a conflicted consume re-describes and retries with the fresh revision", as
   // The document holds the marker at revision 1. A host write moves it to 2
   // before the notice's consume runs.
   const marker = rawMarkerNow();
-  await operations.mutate(SETTINGS_NS, [
-    models.setQuotaMarkerOp(marker),
-  ]);
+  await operations.mutate(SETTINGS_NS, [models.setQuotaMarkerOp(marker)]);
   store.set({
     route: ROUTE,
     at: marker.at,
@@ -1465,9 +1462,7 @@ test("a conflicted consume never eats a fresh marker from a raced second failure
     },
   });
   const marker = rawMarkerNow();
-  await operations.mutate(SETTINGS_NS, [
-    models.setQuotaMarkerOp(marker),
-  ]);
+  await operations.mutate(SETTINGS_NS, [models.setQuotaMarkerOp(marker)]);
   store.set({
     route: ROUTE,
     at: marker.at,
@@ -1506,7 +1501,11 @@ test("an empty marker store falls back once and ignores later markers", async ()
   const toast = find(tree, (n) => n.type === types.toast);
   assert.ok(toast, "the empty window renders the generic Toast");
   assert.equal(toast.props.text, "Request quota exhausted.");
-  assert.equal(find(tree, (n) => n.type === types.modal), undefined, "no account modal");
+  assert.equal(
+    find(tree, (n) => n.type === types.modal),
+    undefined,
+    "no account modal",
+  );
   const icon = find(toast.props.icon, (n) => n.type === types.warning);
   assert.ok(icon, "the warning reaches the toast icon");
   toast.props.onDone();
@@ -1522,8 +1521,15 @@ test("an empty marker store falls back once and ignores later markers", async ()
   render();
   stub.drainEffects();
   const late = render();
-  assert.equal(find(late, (n) => n.type === types.modal), undefined, "no late account modal");
-  assert.ok(find(late, (n) => n.type === types.toast), "the decided Toast remains");
+  assert.equal(
+    find(late, (n) => n.type === types.modal),
+    undefined,
+    "no late account modal",
+  );
+  assert.ok(
+    find(late, (n) => n.type === types.toast),
+    "the decided Toast remains",
+  );
   stub.runCleanups();
 });
 
@@ -1566,7 +1572,11 @@ test("a stale leftover marker falls back to the generic Toast", async () => {
   render();
   stub.drainEffects();
   const tree = render();
-  assert.equal(find(tree, (n) => n.type === types.modal), undefined, "no account modal");
+  assert.equal(
+    find(tree, (n) => n.type === types.modal),
+    undefined,
+    "no account modal",
+  );
   const toast = find(tree, (n) => n.type === types.toast);
   assert.equal(toast.props.text, "Request quota exhausted.");
   stub.runCleanups();
@@ -1576,9 +1586,17 @@ test("the quota selector claims QUOTA only when the shared Modal is available", 
   const { registered, stub } = await mountNotice({ rawMarker: null });
   const select = registered["shell.quota-notice"].config.select;
   const owner = { code: "QUOTA", message: "Request quota exhausted." };
-  assert.equal(select(owner), owner, "ownership is decided after election, not from the lagging store");
+  assert.equal(
+    select(owner),
+    owner,
+    "ownership is decided after election, not from the lagging store",
+  );
   assert.equal(select({ code: "RATE_LIMIT" }), null);
-  assert.equal(select({ code: "ACCOUNT_QUOTA" }), null, "the DeepSeek balance modal owns that code");
+  assert.equal(
+    select({ code: "ACCOUNT_QUOTA" }),
+    null,
+    "the DeepSeek balance modal owns that code",
+  );
   stub.runCleanups();
 
   const unavailable = await mountNotice({ rawMarker: rawMarkerNow(), primitive: false });
@@ -1602,9 +1620,7 @@ test("the notice store pulls on mount and on its own namespace updates", async (
   settingsEvent.listener("other-plugin");
   await settle(5);
   assert.equal(operations.describes(), describes, "another namespace's update is ignored");
-  await operations.mutate(SETTINGS_NS, [
-    models.setQuotaMarkerOp({ route: ROUTE, at: Date.now() }),
-  ]);
+  await operations.mutate(SETTINGS_NS, [models.setQuotaMarkerOp({ route: ROUTE, at: Date.now() })]);
   settingsEvent.listener(SETTINGS_NS);
   await settle(5);
   assert.equal(store.getSnapshot()?.route, ROUTE, "this namespace's update re-pulls the marker");

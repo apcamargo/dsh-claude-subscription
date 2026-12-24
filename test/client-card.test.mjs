@@ -143,10 +143,7 @@ function cardTooltip(props) {
 }
 
 /** Mount the card and render it. */
-async function mountCard(
-  remote,
-  { primitives = { Tooltip: cardTooltip }, uiWorkspace } = {},
-) {
+async function mountCard(remote, { primitives = { Tooltip: cardTooltip }, uiWorkspace } = {}) {
   const stub = reactStub();
   // The card uses the shared Tooltip primitive, but still works when the
   // primitives namespace is missing, as on a host without the shared module.
@@ -366,9 +363,7 @@ test("a needs-sign-in account shows its state and a targeted re-login action", a
   assert.ok(
     find(
       tree,
-      (node) =>
-        node.props?.role === "status" &&
-        flatten(node).includes("Sign-in required"),
+      (node) => node.props?.role === "status" && flatten(node).includes("Sign-in required"),
     ),
     "the warning is announced as a status",
   );
@@ -407,7 +402,13 @@ test("without a session opener the warning still exposes the exact command and a
     const failed = await mountCard(remote);
     Object.defineProperty(globalThis, "navigator", {
       configurable: true,
-      value: { clipboard: { writeText: async () => { throw new Error("denied"); } } },
+      value: {
+        clipboard: {
+          writeText: async () => {
+            throw new Error("denied");
+          },
+        },
+      },
     });
     await findButton(failed.tree, "Copy command").props.onClick();
     assert.ok(

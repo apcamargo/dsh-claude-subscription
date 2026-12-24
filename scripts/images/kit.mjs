@@ -12,9 +12,10 @@ function appCSS() {
   const source = readFileSync(new URL("../../lib/client-app.js", import.meta.url), "utf8");
   const marker = "const CSS = `";
   const start = source.indexOf(marker);
-  const end = source.indexOf("`;\n\n\t/** Card copy.");
+  const end = source.indexOf("\n`;", start);
   if (start < 0 || end < 0) throw new Error("stylesheet block not found in lib/client-app.js");
-  return source.slice(start + marker.length, end);
+  // Undo the template literal's backtick escapes.
+  return source.slice(start + marker.length, end).replaceAll("\\`", "`");
 }
 
 /** Host theme variables, one block per mode. See extract-tokens. */

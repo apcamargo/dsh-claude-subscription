@@ -24,8 +24,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, join, resolve } from "node:path";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const VERSION =
-  /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z.-]+))?$/;
+const VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z.-]+))?$/;
 
 function parseVersion(version) {
   const match = VERSION.exec(version);
@@ -128,7 +127,9 @@ export function checkCompatibility(manifest, compatibility) {
   }
   for (const [name, value] of Object.entries(manifest.peerDependencies ?? {})) {
     if (isDeepSeekDshDependency(name) && value !== range) {
-      problems.push(`peerDependencies[${JSON.stringify(name)}] is ${JSON.stringify(value)}; expected ${JSON.stringify(range)}`);
+      problems.push(
+        `peerDependencies[${JSON.stringify(name)}] is ${JSON.stringify(value)}; expected ${JSON.stringify(range)}`,
+      );
     }
   }
   const dev = manifest.devDependencies ?? {};
@@ -140,7 +141,9 @@ export function checkCompatibility(manifest, compatibility) {
   }
   for (const name of Object.keys(dev)) {
     if (isDeepSeekDshDependency(name) && dev[name] !== compatibility.latestTested) {
-      problems.push(`devDependencies[${JSON.stringify(name)}] is ${JSON.stringify(dev[name])}; expected ${JSON.stringify(compatibility.latestTested)}`);
+      problems.push(
+        `devDependencies[${JSON.stringify(name)}] is ${JSON.stringify(dev[name])}; expected ${JSON.stringify(compatibility.latestTested)}`,
+      );
     }
   }
   return problems;
@@ -192,10 +195,14 @@ function main() {
     const problems = checkCompatibility(manifest, compatibility);
     if (problems.length > 0) {
       for (const problem of problems) console.error(`compatibility: ${problem}`);
-      console.error("compatibility: run `node scripts/compatibility.mjs write` to sync package.json");
+      console.error(
+        "compatibility: run `node scripts/compatibility.mjs write` to sync package.json",
+      );
       process.exitCode = 1;
     } else {
-      console.log(`compatibility: ${compatibilityRange(compatibility)} (dev cohort ${compatibility.latestTested})`);
+      console.log(
+        `compatibility: ${compatibilityRange(compatibility)} (dev cohort ${compatibility.latestTested})`,
+      );
     }
     return;
   }
@@ -207,15 +214,20 @@ function main() {
   }
 
   if (command === "add") {
-    if (argument === undefined) throw new Error("usage: node scripts/compatibility.mjs add <version>");
+    if (argument === undefined)
+      throw new Error("usage: node scripts/compatibility.mjs add <version>");
     const nextCompatibility = addTestedVersion(compatibility, argument);
     writeJson(compatibilityPath, nextCompatibility);
     writeJson(manifestPath, applyCompatibility(manifest, nextCompatibility));
-    console.log(`compatibility: added ${argument}; run \`npm install\` to pin the dev cohort, then \`npm test\``);
+    console.log(
+      `compatibility: added ${argument}; run \`npm install\` to pin the dev cohort, then \`npm test\``,
+    );
     return;
   }
 
-  throw new Error(`unknown command ${JSON.stringify(command)}; expected check, write, or add <version>`);
+  throw new Error(
+    `unknown command ${JSON.stringify(command)}; expected check, write, or add <version>`,
+  );
 }
 
 if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

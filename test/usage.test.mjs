@@ -312,11 +312,7 @@ test("reset times render as relative countdowns", () => {
     formatUsage({ five_hour: { utilization: 1, resets_at: ahead(minutes) } }),
     "5-hour",
   );
-  assert.match(
-    halfHour,
-    /resets in 30m$/,
-    "the countdown has no absolute clock",
-  );
+  assert.match(halfHour, /resets in 30m$/, "the countdown has no absolute clock");
   assert.match(
     windowLine(formatUsage({ five_hour: { utilization: 1, resets_at: ahead(hours) } }), "5-hour"),
     /resets in 1h 30m$/,
@@ -506,14 +502,16 @@ function engineHarness({
       }),
   };
   let fetchCalls = 0;
-  const fetchImpl = customFetch ?? (async (url, init) => {
-    if (init?.signal?.aborted) throw new Error("This operation was aborted");
-    const target = String(url);
-    if (target !== "https://api.anthropic.com/api/oauth/usage")
-      return jsonResponse(payload.profile);
-    fetchCalls += 1;
-    return jsonResponse(payload.usage);
-  });
+  const fetchImpl =
+    customFetch ??
+    (async (url, init) => {
+      if (init?.signal?.aborted) throw new Error("This operation was aborted");
+      const target = String(url);
+      if (target !== "https://api.anthropic.com/api/oauth/usage")
+        return jsonResponse(payload.profile);
+      fetchCalls += 1;
+      return jsonResponse(payload.usage);
+    });
   const debugs = [];
   const engine = createUsageEngine({
     grants: grants ?? { resolve: async () => credential },

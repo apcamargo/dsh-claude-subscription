@@ -10,8 +10,7 @@
 export function applyPathOp(value, path, op) {
   if (path.length === 0) return op.op === "set" ? op.value : undefined;
   const [head, ...rest] = path;
-  const base =
-    value !== null && typeof value === "object" && !Array.isArray(value) ? value : {};
+  const base = value !== null && typeof value === "object" && !Array.isArray(value) ? value : {};
   const child = applyPathOp(Object.hasOwn(base, head) ? base[head] : undefined, rest, op);
   const next = { ...base };
   if (child === undefined) delete next[head];

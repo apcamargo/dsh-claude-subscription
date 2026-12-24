@@ -140,17 +140,14 @@ test("a missing Claude sign-in says which account to sign in, when the email is 
     others: 0,
   });
   const { adapter } = setup({}, { entry: account });
-  await assert.rejects(
-    adapter.prepareCall(ROUTE, "claude-opus-5-5", undefined),
-    (error) => {
-      assert.equal(error.code, "MISSING_CREDENTIAL");
-      assert.equal(
-        error.message,
-        "No Claude sign-in is stored for dev@example.com. Run /claude-login dev@example.com to sign in.",
-      );
-      return true;
-    },
-  );
+  await assert.rejects(adapter.prepareCall(ROUTE, "claude-opus-5-5", undefined), (error) => {
+    assert.equal(error.code, "MISSING_CREDENTIAL");
+    assert.equal(
+      error.message,
+      "No Claude sign-in is stored for dev@example.com. Run /claude-login dev@example.com to sign in.",
+    );
+    return true;
+  });
 });
 
 test("a refused refresh reports an actionable sign-in error, not the raw token endpoint body", async () => {
@@ -169,19 +166,16 @@ test("a refused refresh reports an actionable sign-in error, not the raw token e
     payload: { ...GRANT, expires: Date.now() - 1000 },
   }));
 
-  await assert.rejects(
-    adapter.prepareCall(ROUTE, "claude-opus-5-5", undefined),
-    (error) => {
-      assert.ok(error instanceof LlmError);
-      assert.equal(error.code, "ACCOUNT_TOKEN_INVALID");
-      assert.equal(
-        error.message,
-        "Your Claude sign-in for dev@example.com has expired or was revoked. Run /claude-login dev@example.com to sign in again.",
-      );
-      assert.doesNotMatch(error.message, /HTTP 400|invalid_grant|Refresh token/);
-      return true;
-    },
-  );
+  await assert.rejects(adapter.prepareCall(ROUTE, "claude-opus-5-5", undefined), (error) => {
+    assert.ok(error instanceof LlmError);
+    assert.equal(error.code, "ACCOUNT_TOKEN_INVALID");
+    assert.equal(
+      error.message,
+      "Your Claude sign-in for dev@example.com has expired or was revoked. Run /claude-login dev@example.com to sign in again.",
+    );
+    assert.doesNotMatch(error.message, /HTTP 400|invalid_grant|Refresh token/);
+    return true;
+  });
   assert.equal((await grants.listAccounts())[0].needsReauth, true);
 });
 
@@ -533,8 +527,8 @@ test("a stored OAuth grant resolves and streams against a local mock", async () 
     );
     assert.equal(observed.body.max_tokens, 64000);
     assert.match(observed.body.system[0].text, /cch=[0-9a-f]{5};/);
-  // The wire name is `_bash`. Streamed calls use the harness name so dispatch
-  // never sees the prefix.
+    // The wire name is `_bash`. Streamed calls use the harness name so dispatch
+    // never sees the prefix.
     assert.deepEqual(
       observed.body.tools.map((tool) => tool.name),
       ["_bash"],
@@ -672,10 +666,7 @@ test("an account 429 preserves Retry-After and is terminal only beyond the throt
 
 test("an API-key route's quota failure does not report account exhaustion", async () => {
   const exhausted = [];
-  const { store, adapter, config } = setup(
-    {},
-    { onQuotaExhausted: () => exhausted.push(true) },
-  );
+  const { store, adapter, config } = setup({}, { onQuotaExhausted: () => exhausted.push(true) });
   await store.modifyRecord(KEY, () => ({ kind: "api-key", key: "sk-ant-api03-example" }));
 
   // API-key quota failures still classify QUOTA. An API key has no allowance
@@ -1134,7 +1125,10 @@ test("a targeted reconnect refuses a different account and a record that moved m
     ),
     /different Claude account/,
   );
-  assert.equal(readStoredCredential(await store.readRecord(keyOf(route))).grant.access, GRANT.access);
+  assert.equal(
+    readStoredCredential(await store.readRecord(keyOf(route))).grant.access,
+    GRANT.access,
+  );
   const replaced = await grants.adopt(
     { ...targetGrant, access: "right", generation: "g2" },
     { expected: target },
@@ -1154,10 +1148,7 @@ test("a targeted reconnect refuses a different account and a record that moved m
     payload: { ...stored, access: "moved", generation: "g3" },
   }));
   await assert.rejects(
-    grants.adopt(
-      { ...targetGrant, access: "too-late", generation: "g4" },
-      { expected: stale },
-    ),
+    grants.adopt({ ...targetGrant, access: "too-late", generation: "g4" }, { expected: stale }),
     /changed while signing in/,
   );
   assert.equal(readStoredCredential(await store.readRecord(keyOf(route))).grant.access, "moved");
@@ -1427,7 +1418,11 @@ test("a malformed refresh response leaves the stored grant intact", async () => 
   globalThis.fetch = async () => ({
     ok: true,
     text: async () =>
-      JSON.stringify({ access_token: "sk-ant-oat01-new", refresh_token: "r2", expires_in: "later" }),
+      JSON.stringify({
+        access_token: "sk-ant-oat01-new",
+        refresh_token: "r2",
+        expires_in: "later",
+      }),
   });
   try {
     const { store, grants } = setup({ refresh: (grant) => refreshGrant(grant) });

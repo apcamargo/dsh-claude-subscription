@@ -1,6 +1,5 @@
 /**
- * The composer's open quota panel, with the mark at the model seat and its
- * popover.
+ * The composer's open quota panel, with the mark at the model seat and its popover.
  *
  * @module scripts/images/indicator
  */
@@ -8,21 +7,28 @@
 import { MOCK, SHADOW, SPARK_PATH, page } from "./kit.mjs";
 
 /**
- * Demo-only geometry and state: an 8px gap above the trigger, a hover wash for
- * the clicked state, and an opaque panel without backdrop blur. On transparency
- * the host's 0.5px elevation ring reads as a light halo, so the shared shadow
- * replaces it.
+ * Demo-only geometry (8px gap, hover wash, opaque panel). Uses the shared shadow because the 0.5px
+ * ring looks like a light halo on transparency.
  */
 const DEMO = `
-.stage { display: inline-flex; flex-direction: column; align-items: flex-end; gap: 8px; }
-.trigger { padding-right: 8px; }
+.stage {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+.trigger {
+  padding-right: 8px;
+}
 .dsh-cs-pieBtn {
-  background-image: linear-gradient(var(--dsw-alias-interactive-bg-hover), var(--dsw-alias-interactive-bg-hover)),
+  background-image:
+    linear-gradient(var(--dsw-alias-interactive-bg-hover), var(--dsw-alias-interactive-bg-hover)),
     linear-gradient(var(--dsw-alias-bg-layer-1), var(--dsw-alias-bg-layer-1));
 }
 .dsh-cs-sPanel {
   --dsw-elevation-stroke-color: transparent;
-  background: linear-gradient(var(--dsw-specific-menu), var(--dsw-specific-menu)),
+  background:
+    linear-gradient(var(--dsw-specific-menu), var(--dsw-specific-menu)),
     linear-gradient(var(--dsw-alias-bg-layer-1), var(--dsw-alias-bg-layer-1));
   backdrop-filter: none;
   box-shadow: ${SHADOW};

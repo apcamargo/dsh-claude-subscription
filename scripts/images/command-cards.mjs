@@ -1,6 +1,6 @@
 /**
- * The `/claude-account` and `/claude-usage` result cards stacked as in the
- * transcript, 24px apart at 680px wide.
+ * The `/claude-account` and `/claude-usage` result cards stacked as in the transcript, 24px apart
+ * at 680px wide.
  *
  * @module scripts/images/command-cards
  */
@@ -9,8 +9,14 @@ import { MOCK, SHADOW, SPARK_PATH, page } from "./kit.mjs";
 
 /** Demo-only spacing and shadow. */
 const DEMO = `
-.mock { display: grid; gap: 24px; width: 680px; }
-.mock .dsh-cs-uroot { box-shadow: ${SHADOW}; }
+.mock {
+  display: grid;
+  gap: 24px;
+  width: 680px;
+}
+.mock .dsh-cs-uroot {
+  box-shadow: ${SHADOW};
+}
 `;
 
 const spark = `<svg class="dsh-cs-spark" viewBox="0 0 100 100" width="20" height="20" aria-hidden="true"><path d="${SPARK_PATH}"/></svg>`;

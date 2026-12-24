@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
- * Re-derive `tokens.css` from the installed dsh build, whose frontend stylesheet
- * defines the theme variables in one `body` block per mode. Run after changing
- * the `engines.dsh` pin, then regenerate the figures.
+ * Re-derive `tokens.css` from the installed dsh build, whose frontend stylesheet defines the theme
+ * variables in one `body` block per mode. Run after changing the `engines.dsh` pin, then regenerate
+ * the figures.
  *
  *   node scripts/images/extract-tokens.mjs [path/to/app.asar]
  *
@@ -18,12 +18,12 @@ const ASAR =
   process.env.DSH_ASAR ??
   "/Applications/DeepSeek Harness.app/Contents/Resources/app.asar";
 
-/** ASAR container: a pickle-wrapped JSON header followed by file payloads. */
+/** ASAR is a pickle-wrapped JSON header followed by the file contents. */
 function readArchive(path) {
   const buffer = readFileSync(path);
   const headerSize = buffer.readUInt32LE(4);
-  // The pickle header holds a length then JSON. Packers vary the start and size
-  // by a padding word or two, so probe a range of offsets and lengths.
+  // The pickle header holds a length then JSON. Packers vary the start and size by a padding word
+  // or two, so probe a range of offsets and lengths.
   let header;
   let start = 8;
   let length = 0;
@@ -38,8 +38,7 @@ function readArchive(path) {
           start = offset;
           length = headerSize - trim;
         }
-      } catch {
-      }
+      } catch {}
     }
   }
   if (header === undefined) throw new Error(`${path}: no asar header found (${start}+${length})`);
@@ -102,9 +101,9 @@ if (found === undefined) throw new Error(`${ASAR}: no stylesheet carries the the
 
 const declaration = (map) => [...map].map(([name, value]) => `${name}:${value}`).join(";");
 const output = `/* Host theme variables, light then dark, extracted from the installed dsh
-   build (${found.entry.path}). Regenerate with scripts/images/extract-tokens.mjs
-   after changing the \`engines.dsh\` pin. Committed so figures render without the
-   app installed. */
+   build (${found.entry.path}). Regenerate with
+   scripts/images/extract-tokens.mjs after changing the \`engines.dsh\` pin.
+   Committed so figures render without the app installed. */
 body{${declaration(found.light)}}
 body[data-ds-dark-theme]{${declaration(found.dark)}}
 `;

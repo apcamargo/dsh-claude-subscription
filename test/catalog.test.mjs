@@ -166,7 +166,11 @@ test("the harness projection declares ordered ladders and clamps default output"
           xhigh: "xhigh",
           max: "max",
         },
-        compat: { forceAdaptiveThinking: true, supportsTemperature: false, supportsStrictTools: true },
+        compat: {
+          forceAdaptiveThinking: true,
+          supportsTemperature: false,
+          supportsStrictTools: true,
+        },
       },
       contextWindow: 200_000,
       effortIds: ["low", "medium", "high", "xhigh", "max"],

@@ -11,7 +11,9 @@ import {
   compatibilityRange,
 } from "../scripts/compatibility.mjs";
 
-const compatibility = JSON.parse(readFileSync(new URL("../compatibility.json", import.meta.url), "utf8"));
+const compatibility = JSON.parse(
+  readFileSync(new URL("../compatibility.json", import.meta.url), "utf8"),
+);
 const manifest = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
 
 test("semantic versions compare including prerelease identifiers", () => {
