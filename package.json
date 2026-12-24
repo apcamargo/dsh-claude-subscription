@@ -1,6 +1,6 @@
 {
   "name": "@apcamargo/dsh-claude-subscription",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Use Claude models in DeepSeek Harness with Claude subscription accounts",
   "keywords": [
     "dsh-plugin",
