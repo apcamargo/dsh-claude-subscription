@@ -1,13 +1,20 @@
 /**
- * Tests the model-card helpers: route ids, row normalization, and
- * settings-mutate ops.
+ * Tests the model-card helpers: route ids, row normalization, and settings-mutate ops.
  * @module test/client-models.test.mjs
  */
 
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  formatCapacity,
+  inheritedModel,
+  insertInCatalogOrder,
+  invalidCapacities,
   isAccountRoute,
+  moveRow,
+  orderCatalogIds,
+  parseCapacity,
+  readCatalog,
   normalizeRow,
   normalizeUsageView,
   readAccounts,
@@ -44,9 +51,8 @@ test("splitExtra lifts the percent out of the host's extra-usage string", () => 
 });
 
 test("isAccountRoute accepts exactly the prefix plus 12 hex", () => {
-  // The browser and host share this route-id contract. The browser keys the
-  // composer indicator on it, and the host decides what counts as a credential
-  // record.
+  // The browser and host share this route-id contract. The browser keys the composer indicator on
+  // it, and the host decides what counts as a credential record.
   for (const route of ["claude-subscription-0123456789ab", "claude-subscription-ffffffffffff"]) {
     assert.equal(isAccountRoute(route), true, `${route} is an account route`);
   }
@@ -96,13 +102,14 @@ test("normalizeRow keeps schema-declared fields and drops empties", () => {
 });
 
 test("the op builders target the account's strict settings path", () => {
-  // The gateway's ops codec expects a strict JSON union, so these exact shapes
-  // are part of the wire contract.
+  // The gateway's ops codec expects a strict JSON union, so these exact shapes are part of the wire
+  // contract.
   const route = "claude-subscription-111111111111";
-  assert.deepEqual(setModelsOp([{ id: "claude-opus-5-5", name: "Opus" }, { bogus: true }], route), {
+  const padded = { id: " claude-opus-5-5 ", name: "  ", contextWindow: "" };
+  assert.deepEqual(setModelsOp([padded, { bogus: true }], route), {
     op: "set",
     path: ["accounts", "models", route],
-    value: [{ id: "claude-opus-5-5", name: "Opus" }],
+    value: [{ id: "claude-opus-5-5" }],
   });
   assert.deepEqual(unsetModelsOp(route), { op: "unset", path: ["accounts", "models", route] });
 });
@@ -200,8 +207,8 @@ test("readQuotaMarker reads a fresh marker on a signed-in route", () => {
 test("a stale or future marker reads as absent", () => {
   const now = 1_000_000;
   const rows = [{ route: MARKER_ROUTE, email: "a@x.com", status: "signedIn" }];
-  // The marker persists in settings across restarts. The TTL stops
-  // an expired exhaustion marker from opening a modal later.
+  // The marker persists in settings across restarts. The TTL stops an expired exhaustion marker
+  // from opening a modal later.
   assert.equal(
     readQuotaMarker({ route: MARKER_ROUTE, at: now - 16 * 60_000 }, rows, now),
     undefined,
@@ -287,8 +294,8 @@ test("normalizeUsageView gates on a real observation and reads nulls as absent",
     ],
     extra: undefined,
   });
-  // Unpublished sections and non-snapshot values read as absent. A snapshot
-  // needs a finite observedAt.
+  // Unpublished sections and non-snapshot values read as absent. A snapshot needs a finite
+  // observedAt.
   assert.equal(normalizeUsageView({}), undefined);
   assert.equal(normalizeUsageView({ windows: [] }), undefined);
   assert.equal(normalizeUsageView({ observedAt: "x", windows: [] }), undefined);
@@ -316,8 +323,7 @@ test("resetDetail recomputes the countdown from either cache shape", () => {
   assert.equal(resetDetail({ resetsAt: now - 1 }, now, now), "resets now");
   assert.equal(resetDetail({ resetsAt: "x" }, now, now), "", "a non-numeric epoch is not an epoch");
 
-  // A string reset anchors at observation time, so it keeps ticking between
-  // fetches.
+  // A string reset anchors at observation time, so it keeps ticking between fetches.
   assert.equal(
     resetDetail({ reset: "resets in 3h 19m" }, now - 10 * 60_000, now),
     "resets in 3h 9m",
@@ -341,4 +347,97 @@ test("resetDetail recomputes the countdown from either cache shape", () => {
     resetDetail({ resetsAt: now + 60_000, reset: "resets in 9h" }, now, now),
     "resets in 1m",
   );
+});
+
+const ids = (rows) => rows.map((row) => row.id);
+const rowsOf = (...names) => names.map((id) => ({ id }));
+
+test("moveRow drops a row on either half of another", () => {
+  const rows = rowsOf("a", "b", "c");
+  assert.deepEqual(ids(moveRow(rows, "c", "a", "before")), ["c", "a", "b"]);
+  assert.deepEqual(ids(moveRow(rows, "a", "b", "after")), ["b", "a", "c"]);
+  // No-op drops return the original reference.
+  assert.equal(moveRow(rows, "a", "b", "before"), rows);
+  assert.equal(moveRow(rows, "b", "b", "after"), rows);
+  assert.equal(moveRow(rows, "gone", "a", "after"), rows);
+});
+
+test("orderCatalogIds follows the account's reading, then the published catalog", () => {
+  const offered = ["a", "b", "other", "c"];
+  assert.deepEqual(orderCatalogIds(offered, rowsOf("c", "b", "a"), rowsOf("a")), [
+    "c",
+    "b",
+    "a",
+    "other",
+  ]);
+  assert.deepEqual(orderCatalogIds(offered, [], rowsOf("c", "a")), ["c", "a", "b", "other"]);
+  assert.deepEqual(orderCatalogIds(offered, undefined, undefined), offered);
+});
+
+test("insertInCatalogOrder places a row beside its catalog neighbors", () => {
+  const order = ["a", "b", "c", "d"];
+  const add = (listed, id) => ids(insertInCatalogOrder(rowsOf(...listed), { id }, order));
+  assert.deepEqual(add(["a", "c"], "b"), ["a", "b", "c"]);
+  // After a user reorder, the row still follows its closest earlier catalog neighbor.
+  assert.deepEqual(add(["c", "a"], "b"), ["c", "a", "b"]);
+  assert.deepEqual(add(["c", "a"], "d"), ["c", "d", "a"]);
+  // Nothing earlier is listed, so it goes before the closest later one.
+  assert.deepEqual(add(["c", "b"], "a"), ["c", "a", "b"]);
+  // Append if the catalog doesn't list the model, or if the list is empty.
+  assert.deepEqual(add(["a"], "unknown"), ["a", "unknown"]);
+  assert.deepEqual(add([], "b"), ["b"]);
+});
+
+test("parseCapacity reads the native K and M spellings", () => {
+  assert.equal(parseCapacity(" 200K "), 200_000);
+  assert.equal(parseCapacity("2.3m"), 2_300_000);
+  assert.equal(parseCapacity("131072"), 131_072);
+  assert.equal(parseCapacity(""), undefined);
+  assert.ok(Number.isNaN(parseCapacity("lots")));
+});
+
+test("formatCapacity writes the native K and M spellings", () => {
+  assert.equal(formatCapacity(1_000_000), "1M");
+  assert.equal(formatCapacity(200_000), "200K");
+  assert.equal(formatCapacity(131_072), "131072");
+});
+
+test("invalidCapacities names the fields that are not positive counts", () => {
+  assert.deepEqual(invalidCapacities({ contextWindow: Number.NaN, maxTokens: 0 }), [
+    "contextWindow",
+    "maxTokens",
+  ]);
+  assert.deepEqual(invalidCapacities({ contextWindow: 1 }), []);
+});
+
+test("inheritedModel reads the account's own catalog, else the published one", () => {
+  const catalog = readCatalog({
+    accounts: {
+      own: {
+        models: [
+          { id: "m", name: "Opus", input: ["text", "audio"] },
+          { id: "bare", name: "bare", input: [] },
+        ],
+      },
+      empty: { models: [] },
+    },
+    published: {
+      models: [
+        { id: "m", name: "claude Published", input: ["text", "image"] },
+        { id: "other", name: "Other", input: ["text"] },
+      ],
+    },
+  });
+  assert.deepEqual(inheritedModel(catalog, "own", "m"), { name: "Claude Opus", input: ["text"] });
+  for (const route of ["empty", "unread"]) {
+    assert.deepEqual(inheritedModel(catalog, route, "m"), {
+      name: "claude Published",
+      input: ["text", "image"],
+    });
+  }
+  const none = { name: undefined, input: undefined };
+  // An account with its own reading takes nothing from the published one.
+  assert.deepEqual(inheritedModel(catalog, "own", "other"), none);
+  // A name that just repeats the id is ignored.
+  assert.deepEqual(inheritedModel(catalog, "own", "bare"), none);
 });

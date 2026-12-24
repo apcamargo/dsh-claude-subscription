@@ -1,16 +1,49 @@
 /**
- * `pretest` builds the browser bundle from the sources. These tests load it
- * and check that it renders its slots.
+ * `pretest` builds the browser bundle from the sources. These tests load it and check that it
+ * renders its slots.
  * @module test/client-bundle.test.mjs
  */
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import test from "node:test";
+import test, { before } from "node:test";
 import { fileURLToPath } from "node:url";
+import { runInNewContext } from "node:vm";
+import { assertVariablesDefined } from "../scripts/native-css.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
+
+before(() => execFileSync(process.execPath, ["scripts/build-client.mjs"], { cwd: root }));
+
+/** Evaluate the built bundle in a fresh context with `globals` added, and return its module. */
+function loadBundle(globals = {}) {
+  const source = readFileSync(new URL("../lib/client.js", import.meta.url), "utf8");
+  let loaded;
+  runInNewContext(source, {
+    window: { __ModuleLoader__: { load: (module) => (loaded = module) } },
+    localStorage: { getItem: () => null, setItem: () => {} },
+    ...globals,
+  });
+  return loaded;
+}
+
+/** A shared-module `require` that maps only `modules`. */
+const requireFrom = (modules) => (id) => {
+  if (id in modules) return modules[id];
+  throw new Error(`unmapped module ${id}`);
+};
+
+/** A React double whose hooks return initial values and never run effects. */
+const inertReact = () => ({
+  createElement: (type, props, ...children) => ({ type, props, children }),
+  useState: (init) => [typeof init === "function" ? init() : init, () => {}],
+  useRef: () => ({ current: null }),
+  useEffect: () => {},
+  useLayoutEffect: () => {},
+  useCallback: (fn) => fn,
+  useSyncExternalStore: (_subscribe, getSnapshot) => getSnapshot(),
+});
 
 function flattenTree(node) {
   if (node === null || node === undefined || typeof node === "boolean") return "";
@@ -20,13 +53,9 @@ function flattenTree(node) {
 }
 
 test("the evaluated bundle renders the usage indicator without a ReferenceError", async () => {
-  // The bundle serializes functions by source. A helper using a module binding
-  // that HELPER_NAMES omits fails only in the browser, and the host
-  // permanently drops the slot entry that throws. This test loads the bundle
-  // and renders it with real data.
-  const { runInNewContext } = await import("node:vm");
-  execFileSync(process.execPath, ["scripts/build-client.mjs"], { cwd: root });
-  const source = readFileSync(new URL("../lib/client.js", import.meta.url), "utf8");
+  // The bundle serializes functions by source. A helper using a module binding that HELPER_NAMES
+  // omits fails only in the browser, and the host permanently drops the slot entry that throws.
+  // This test loads the bundle and renders it with real data.
   const route = "claude-subscription-111111111111";
   const now = Date.now();
   const store = new Map([
@@ -40,25 +69,10 @@ test("the evaluated bundle renders the usage indicator without a ReferenceError"
       }),
     ],
   ]);
-  let loaded;
-  runInNewContext(source, {
-    window: { __ModuleLoader__: { load: (module) => (loaded = module) } },
+  const loaded = loadBundle({
     localStorage: { getItem: (key) => store.get(key) ?? null, setItem: () => {} },
   });
-  const React = {
-    createElement: (type, props, ...children) => ({ type, props, children }),
-    useState: (init) => [typeof init === "function" ? init() : init, () => {}],
-    useRef: () => ({ current: null }),
-    useEffect: () => {},
-    useLayoutEffect: () => {},
-    useCallback: (fn) => fn,
-    useSyncExternalStore: (_subscribe, getSnapshot) => getSnapshot(),
-  };
-  const app = loaded.factory((id) => {
-    if (id === "react") return React;
-    if (id === "react-dom") return {};
-    throw new Error(`unmapped module ${id}`);
-  });
+  const app = loaded.factory(requireFrom({ react: inertReact(), "react-dom": {} }));
   const components = new Map();
   app.apply({
     effect: () => {},
@@ -99,10 +113,9 @@ test("the evaluated bundle renders the usage indicator without a ReferenceError"
     "the account card renders through the bundle",
   );
   const pie = components.get("claude-subscription-usage");
-  // The pie reads its account route from the session directory store. An
-  // asynchronously arriving mirror row can hide the indicator. With no effects,
-  // this stub catches only ReferenceErrors, so every binding on the render path
-  // must still resolve in the bundle.
+  // The pie reads its account route from the session directory store. An asynchronously arriving
+  // mirror row can hide the indicator. With no effects, this stub catches only ReferenceErrors, so
+  // every binding on the render path must still resolve in the bundle.
   const directory = {
     subscribe: () => () => {},
     getSnapshot: () => ({ current: { provider: route, model: "claude-opus-5-5" } }),
@@ -133,34 +146,41 @@ test("the evaluated bundle renders the usage indicator without a ReferenceError"
   assert.ok(tree, "an account route shows the indicator before the mirror pull lands");
 });
 
-test("the client factory degrades when the host does not map react-dom", async () => {
-  // The host maps react-dom, which is not an npm dependency, so some hosts may
-  // leave it unmapped. The app handles ReactDOM === undefined, but the factory
-  // has to get that far. If it throws, the host loses every slot entry,
-  // including the Models card.
-  const { runInNewContext } = await import("node:vm");
-  execFileSync(process.execPath, ["scripts/build-client.mjs"], { cwd: root });
-  const source = readFileSync(new URL("../lib/client.js", import.meta.url), "utf8");
-  let loaded;
-  runInNewContext(source, {
-    window: { __ModuleLoader__: { load: (module) => (loaded = module) } },
-    localStorage: { getItem: () => null, setItem: () => {} },
-  });
-  const React = {
-    createElement: (type, props, ...children) => ({ type, props, children }),
-    useState: (init) => [typeof init === "function" ? init() : init, () => {}],
-    useRef: () => ({ current: null }),
-    useEffect: () => {},
-    useLayoutEffect: () => {},
-    useCallback: (fn) => fn,
-    useSyncExternalStore: (_subscribe, getSnapshot) => getSnapshot(),
-  };
+test("the client factory degrades when the host does not map react-dom", () => {
+  // The host maps react-dom, which is not an npm dependency, so some hosts may leave it unmapped.
+  // The app handles ReactDOM === undefined, but the factory has to get that far. If it throws, the
+  // host loses every slot entry, including the Models card.
+  const loaded = loadBundle();
   let app;
   assert.doesNotThrow(() => {
-    app = loaded.factory((id) => {
-      if (id === "react") return React;
-      throw new Error(`unmapped module ${id}`);
-    });
+    app = loaded.factory(requireFrom({ react: inertReact() }));
   }, "a missing react-dom must not fail the whole client factory");
   assert.equal(typeof app?.apply, "function");
+});
+
+test("the bundle installs a copied DSH rule for every class the card uses, with the license", () => {
+  let style;
+  const loaded = loadBundle({
+    document: {
+      createElement: () => ({ dataset: {}, remove() {} }),
+      head: { append: (element) => (style = element) },
+    },
+  });
+  loaded.factory(requireFrom({ react: {}, "react-dom": {} })).apply({
+    effect: (run) => run(),
+    remote: { settings: {}, llm: {}, $on: () => () => {} },
+    slots: { inject: () => {}, register: () => {} },
+  });
+  const css = style.textContent;
+  // Check that rules exist, not what they say, since DSH is free to restyle them.
+  const app = readFileSync(new URL("../lib/client-app.js", import.meta.url), "utf8");
+  const used = [...new Set(app.match(/dsh-cs-n-[A-Za-z]+/g))];
+  assert.ok(used.length > 0);
+  assert.deepEqual(
+    used.filter((name) => !new RegExp(`\\.${name}(?![\\w-])`).test(css)),
+    [],
+    "classes without a rule",
+  );
+  assertVariablesDefined(css);
+  assert.match(css, /Copyright \(c\) \d{4} DeepSeek/);
 });

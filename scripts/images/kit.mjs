@@ -1,13 +1,12 @@
 /**
- * Shared setup for the README figures: the shipped card stylesheet, host theme
- * variables, and the figure page.
+ * Shared stylesheet, theme variables, and page wrapper for README figures.
  *
  * @module scripts/images/kit
  */
 
 import { readFileSync } from "node:fs";
+import { buildNativeCss } from "../native-css.mjs";
 
-/** Card CSS from the browser card's source. */
 function appCSS() {
   const source = readFileSync(new URL("../../lib/client-app.js", import.meta.url), "utf8");
   const marker = "const CSS = `";
@@ -28,21 +27,32 @@ const FONT = `-apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hir
 export const SHADOW = "0 1px 2px rgba(0, 0, 0, .06), 0 8px 24px rgba(0, 0, 0, .09)";
 
 /**
- * Build a figure page with the theme variables, the host tokens the card CSS
- * reads, a transparent background, and the demo CSS last.
+ * Build a figure page with the theme variables, the host tokens the card CSS reads, a transparent
+ * background, and the demo CSS last.
  * @param {{ theme: string, demo: string }} parts
  */
 export function page({ theme, demo }) {
   const dark = theme === "dark" ? " data-ds-dark-theme" : "";
   return `<!doctype html><html lang="en" data-platform="darwin"><head><meta charset="utf-8"><title>Claude subscription</title><style>
 ${TOKENS}
-html[data-platform="darwin"] body { --dsw-specific-menu: rgba(248, 249, 250, .94); }
-html[data-platform="darwin"] body[data-ds-dark-theme] { --dsw-specific-menu: rgba(48, 49, 54, .94); }
-:root {
-  --dsw-radius-xs: 4px; --dsw-radius-sm: 8px; --dsw-radius-md: 12px;
-  --dsw-radius-lg: 16px; --dsw-radius-xl: 20px;
+html[data-platform="darwin"] body {
+  --dsw-specific-menu: rgba(248, 249, 250, 0.94);
 }
-html, body { margin: 0; padding: 0; }
+html[data-platform="darwin"] body[data-ds-dark-theme] {
+  --dsw-specific-menu: rgba(48, 49, 54, 0.94);
+}
+:root {
+  --dsw-radius-xs: 4px;
+  --dsw-radius-sm: 8px;
+  --dsw-radius-md: 12px;
+  --dsw-radius-lg: 16px;
+  --dsw-radius-xl: 20px;
+}
+html,
+body {
+  margin: 0;
+  padding: 0;
+}
 body {
   /* A var() inside a custom property resolves against the element that declares
      the property. These layer tokens are declared on body. */
@@ -54,6 +64,7 @@ body {
   font-family: ${FONT};
   -webkit-font-smoothing: antialiased;
 }
+${buildNativeCss()}
 ${appCSS()}
 ${demo}
 </style></head><body${dark}>

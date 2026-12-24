@@ -77,7 +77,7 @@ When the selected model uses a subscription account, the composer shows a small 
 
 ## Models page
 
-The "Claude subscription" section on Settings → Models lists each signed-in account and its model catalog. You can edit each account's model list there. If Claude refuses an account's refresh credential, the account gets a red **Sign-in required** chip and a **Sign in again** action. The warning stays across restarts. An access token that expires normally refreshes without it.
+The "Claude subscription" section on Settings → Models lists each signed-in account and its model catalog. You can click **Customize models** to edit the model list and hide models you don't want to see in the composer.
 
 <div align="center">
   <picture>
@@ -86,7 +86,7 @@ The "Claude subscription" section on Settings → Models lists each signed-in ac
       srcset="images/claude-models-card-dark.png"
     >
     <img
-      alt="The Claude subscription section of the Models page, showing an account, its plan, and model list state"
+      alt="The Claude subscription section of the Models page, showing an account, its plan, and a customized list of three models"
       src="images/claude-models-card-light.png"
       width="823"
     >
@@ -103,6 +103,8 @@ npm test
 npm run verify
 # Rebuild after editing lib/client-app.js or lib/client-models.js
 npm run build:client
+# Or rebuild on every change
+npm run dev
 # Regenerate README figures with local headless Chromium
 npm run images
 ```

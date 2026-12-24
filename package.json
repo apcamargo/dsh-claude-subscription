@@ -37,6 +37,7 @@
     "test": "node --test test/*.test.mjs",
     "compatibility": "node scripts/compatibility.mjs check",
     "build:client": "node scripts/build-client.mjs",
+    "dev": "node --watch scripts/build-client.mjs",
     "pretest": "node scripts/build-client.mjs",
     "verify": "node scripts/verify-load.mjs",
     "images": "node scripts/images/render.mjs"
@@ -45,6 +46,8 @@
     "@deepseek-ai/cordis": "4.2.1",
     "@deepseek-ai/dsh-attachment": "0.3.0-rc.3",
     "@deepseek-ai/dsh-authorization": "0.3.0-rc.3",
+    "@deepseek-ai/dsh-client-ui-settings-general": "0.3.0-rc.3",
+    "@deepseek-ai/dsh-client-ui-settings-models": "0.3.0-rc.3",
     "@deepseek-ai/dsh-commands": "0.3.0-rc.3",
     "@deepseek-ai/dsh-credentials": "0.3.0-rc.3",
     "@deepseek-ai/dsh-llm": "0.3.0-rc.3",
