@@ -1,7 +1,6 @@
 /**
- * Request shape tests for the OAuth (subscription) and API-key paths. The port
- * preserves their differences. Every outgoing detail checked here is
- * part of the fingerprint. See lib/wire.js.
+ * Request shape tests for the OAuth (subscription) and API-key paths. The port preserves their
+ * differences. Every outgoing detail checked here is part of the fingerprint. See lib/wire.js.
  * @module test/wire.test.mjs
  */
 
@@ -152,8 +151,7 @@ test("OAuth requests carry the Cowork fingerprint headers, the 64k clamp, and th
 });
 
 test("the composed OAuth beta header never advertises 1M context", () => {
-  // fingerprint.test.mjs pins the profile arrays. Here the composed header
-  // never carries a 1M beta.
+  // fingerprint.test.mjs pins the profile arrays. Here the composed header never carries a 1M beta.
   const { betas, headers } = buildAnthropicRequest(base());
   assert.equal(headers["anthropic-beta"], betas);
   assert.ok(betas.startsWith("claude-code-20250219"));
@@ -181,8 +179,7 @@ test("OAuth relocates the harness prompt into a leading <system-reminder> user t
   assert.equal(json.messages[1].content[0].text, "Understood.");
   assert.equal(json.messages[1].content[0].cache_control.type, "ephemeral");
   assert.equal(json.messages[2].content[0].text, "hello world");
-  // Relocation leaves the original user turn unchanged and gives it the tail
-  // breakpoint.
+  // Relocation leaves the original user turn unchanged and gives it the tail breakpoint.
   assert.equal(json.messages.at(-1).content[0].text, "hello world");
   assert.equal(json.messages.at(-1).content[0].cache_control.type, "ephemeral");
 });
@@ -193,9 +190,8 @@ test("reasoning maps to thinking/output_config: effort on adaptive models, budge
   assert.deepEqual(adaptive.json.thinking, { type: "adaptive", display: "summarized" });
   assert.deepEqual(adaptive.json.output_config, { effort: "xhigh" });
 
-  // thinkingLevelMap overrides the default effort ladder. An omitted level falls
-  // back as in the port, though the harness's UNSUPPORTED_REASONING_EFFORT gate
-  // makes that unreachable.
+  // thinkingLevelMap overrides the default effort ladder. An omitted level falls back as in the
+  // port, though the harness's UNSUPPORTED_REASONING_EFFORT gate makes that unreachable.
   const opus55 = wire({ model: OPUS, reasoning: "max" });
   assert.deepEqual(opus55.json.output_config, { effort: "max" });
   const opus46 = wire({ model: OPUS_46, reasoning: "high" });
@@ -224,7 +220,7 @@ test("temperature is omitted on adaptive models and while thinking", () => {
   assert.equal(idle.json.temperature, 0.5);
 });
 
-test("OAuth tool mapping: declared prefix, sanitized ids, parsed arguments, idempotent replay", () => {
+test("OAuth tool mapping: declared prefix, sanitized ids, parsed arguments", () => {
   const { json } = wire({ messages: toolHistory() });
   const names = json.tools.map((tool) => tool.name);
   assert.deepEqual(names, ["_bash"]);
@@ -247,16 +243,6 @@ test("OAuth tool mapping: declared prefix, sanitized ids, parsed arguments, idem
     .find((message) => message.role === "assistant")
     .content.find((block) => block.type === "tool_use");
   assert.deepEqual(brokenUse.input, {});
-
-  // Stored names are prefixed at most once. `bash` and `_bash` map to `_bash`.
-  for (const stored of ["bash", "_bash"]) {
-    const stale = toolHistory();
-    stale[1].content[1].name = stored;
-    const replayed = wire({ messages: stale })
-      .json.messages.find((message) => message.role === "assistant")
-      .content.find((block) => block.type === "tool_use");
-    assert.equal(replayed.name, "_bash", `stored "${stored}" maps to the declared wire name`);
-  }
 });
 
 test("text-only tool results keep string content; the enclosing block is the cached tail", () => {
@@ -268,9 +254,8 @@ test("text-only tool results keep string content; the enclosing block is the cac
   assert.equal(result.content[0].cache_control.type, "ephemeral");
 });
 test("empty, whitespace-only, and thinking blocks are dropped or never marked", () => {
-  // Upstream #39: Anthropic returns 400 when an empty text block gets the tail
-  // breakpoint ("cache_control cannot be set for empty text blocks").
-  // userContent drops them first.
+  // Upstream #39: Anthropic returns 400 when an empty text block gets the tail breakpoint
+  // ("cache_control cannot be set for empty text blocks"). userContent drops them first.
   const { json } = wire({
     messages: [
       { role: "user", content: [{ type: "text", text: "" }] },
@@ -304,8 +289,7 @@ test("empty, whitespace-only, and thinking blocks are dropped or never marked", 
   const onlyEmpty = wire({ messages: [{ role: "user", content: [{ type: "text", text: "" }] }] });
   assert.deepEqual(onlyEmpty.json.messages, []);
 
-  // A trailing empty turn is dropped, and the breakpoint moves to the previous
-  // block.
+  // A trailing empty turn is dropped, and the breakpoint moves to the previous block.
   const trailing = wire({
     messages: [
       { role: "user", content: [{ type: "text", text: "hello" }] },
@@ -317,8 +301,8 @@ test("empty, whitespace-only, and thinking blocks are dropped or never marked", 
   assert.equal(trailing.json.messages.at(-1).role, "assistant");
   assert.equal(trailing.json.messages.at(-1).content.at(-1).cache_control.type, "ephemeral");
 
-  // The API-key path keeps a whitespace-only system prompt unmarked. OAuth skips
-  // it and sends identity blocks.
+  // The API-key path keeps a whitespace-only system prompt unmarked. OAuth skips it and sends
+  // identity blocks.
   const apiSystem = wire({ oauth: false, apiKey: API_KEY, systemPrompt: "  " });
   assert.deepEqual(apiSystem.json.system, [{ type: "text", text: "  " }]);
   const oauthSystem = wire({ systemPrompt: "  " });
@@ -341,8 +325,7 @@ test("empty, whitespace-only, and thinking blocks are dropped or never marked", 
 });
 
 test("the breakpoint layout follows the request shape", () => {
-  // The common OAuth request marks the identity block, last tool, relocated
-  // prompt, and text tail.
+  // The common OAuth request marks the identity block, last tool, relocated prompt, and text tail.
   const common = wire({ systemPrompt: "You are DeepSeek Harness." });
   assert.deepEqual(cacheMarkers(common.json), [
     "system[1]",
@@ -359,8 +342,7 @@ test("the breakpoint layout follows the request shape", () => {
   const neither = wire({ systemPrompt: undefined, tools: [] });
   assert.deepEqual(cacheMarkers(neither.json), ["system[1]", "messages[0].0"]);
 
-  // The ack gets one marker even as the tail. Existing markers are never
-  // overwritten.
+  // The ack gets one marker even as the tail. Existing markers are never overwritten.
   const ackOnly = wire({ systemPrompt: "You are DeepSeek Harness.", messages: [], tools: [] });
   assert.deepEqual(cacheMarkers(ackOnly.json), ["system[1]", "messages[1].0"]);
   assert.equal(ackOnly.json.messages[1].content[0].cache_control.type, "ephemeral");
@@ -460,8 +442,8 @@ test("a later non-empty system message is rejected on a route without the capabi
 });
 
 test("OAuth appends a changed prompt as a <system-reminder> user turn on every model", () => {
-  // OAuth handles mid-conversation updates without the documented capability.
-  // The subscription wire never sends a `system` role.
+  // OAuth handles mid-conversation updates without the documented capability. The subscription wire
+  // never sends a `system` role.
   const { json } = wire({ model: OPUS_45, messages: [...history(), promptUpdate()] });
   const reminder = json.messages.at(-1);
   assert.equal(reminder.role, "user");
@@ -482,8 +464,8 @@ test("a prompt change keeps the cached prefix byte-identical", () => {
       { role: "user", content: [{ type: "text", text: "carry on" }] },
     ],
   });
-  // History, identity block, and tools stay byte-identical. Only the unmarked
-  // billing header changes through its per-request cch attestation.
+  // History, identity block, and tools stay byte-identical. Only the unmarked billing header
+  // changes through its per-request cch attestation.
   assert.deepEqual(
     withoutControls(changed.json.messages.slice(0, first.json.messages.length)),
     withoutControls(first.json.messages),
@@ -532,50 +514,62 @@ test("the cch attestation is patched into the body bytes", () => {
   const json = Buffer.from(body).toString("utf8");
   assert.match(json, /cch=[0-9a-f]{5};/);
   assert.equal(json.includes("cch=00000"), false);
-  // A later change, such as added stop sequences, still gets the attestation
-  // because patchCch hashes the final serialized bytes.
+  // A later change, such as added stop sequences, still gets the attestation because patchCch
+  // hashes the final serialized bytes.
   const stopped = buildAnthropicRequest(base({ stop: ["END"] }));
   assert.match(Buffer.from(stopped.body).toString("utf8"), /cch=[0-9a-f]{5};/);
 });
 
-test("signed thinking blocks replay with their signature; unsigned ones degrade to text", () => {
+test("signed thinking blocks replay with their signature", () => {
   const signed = toolHistory();
   signed[1].content.splice(1, 0, {
     type: "reasoning",
     text: "thinking hard",
     thinkingSignature: "sig-abc",
   });
-  const replay = toReplayState(signed[1].content, { stopReason: "stop" });
-  signed[1].source.replayState = replay;
+  signed[1].source.replayState = toReplayState(signed[1].content, { stopReason: "stop" });
 
   const { json } = wire({ messages: signed });
   const assistant = json.messages.find((message) => message.role === "assistant");
   const thinking = assistant.content.find((block) => block.type === "thinking");
   assert.deepEqual(thinking, { type: "thinking", thinking: "thinking hard", signature: "sig-abc" });
+});
 
-  // The same reasoning block without a usable signature replays as text.
-  const unsigned = signed.map((message, index) =>
-    index === 1
-      ? {
-          ...message,
-          content: message.content.map((block) =>
-            block.type === "reasoning" ? { type: "reasoning", text: block.text } : block,
-          ),
-          source: { kind: "model", provider: "other", model: "other" },
-        }
-      : message,
-  );
-  const degraded = wire({ messages: unsigned });
-  const degradedAssistant = degraded.json.messages.find((message) => message.role === "assistant");
-  assert.equal(
-    degradedAssistant.content.find((block) => block.type === "thinking"),
-    undefined,
-  );
-  assert.ok(
-    degradedAssistant.content.some(
-      (block) => block.type === "text" && block.text === "thinking hard",
-    ),
-  );
+// Replaying raw reasoning as assistant text can draw a `reasoning_extraction` refusal.
+test("reasoning without a signature is dropped, never sent as text", () => {
+  const source = { kind: "model", provider: "claude-subscription", model: "claude-opus-5-5" };
+  const mixed = [
+    { type: "reasoning", text: "private chain of thought" },
+    { type: "text", text: "Visible answer" },
+  ];
+  const reasoningOnly = [{ type: "reasoning", text: "only thinking" }];
+  // An interrupted turn has no replay state. A completed one can have state with no signature.
+  const replayStates = {
+    missing: () => undefined,
+    unsigned: (content) => toReplayState(content, { stopReason: "stop" }),
+  };
+  for (const [name, replayState] of Object.entries(replayStates)) {
+    const turn = (content) => ({
+      role: "assistant",
+      source: { ...source, replayState: replayState(content) },
+      content,
+    });
+    const { json } = wire({
+      messages: [
+        ...history(),
+        turn(mixed),
+        { role: "user", content: [{ type: "text", text: "go on" }] },
+        turn(reasoningOnly),
+      ],
+    });
+    assert.deepEqual(
+      json.messages
+        .filter((message) => message.role === "assistant")
+        .map((message) => message.content),
+      [[{ type: "text", text: "Visible answer" }]],
+      `${name} replay state`,
+    );
+  }
 });
 
 test("replay state round-trips and rejects foreign envelopes", () => {
@@ -614,19 +608,18 @@ test("a foreign replay envelope never restores a signature through the wire", ()
       {
         role: "assistant",
         source: { kind: "model", provider: "other", model: "other", replayState: foreign },
-        content: [{ type: "reasoning", text: "thinking hard", thinkingSignature: "sig-foreign" }],
+        content: [
+          { type: "reasoning", text: "thinking hard", thinkingSignature: "sig-foreign" },
+          { type: "text", text: "answer" },
+        ],
       },
+      { role: "user", content: [{ type: "text", text: "go on" }] },
     ],
   });
-  const assistant = json.messages.find((message) => message.role === "assistant");
-  assert.equal(
-    assistant.content.find((block) => block.type === "thinking"),
-    undefined,
-    "no thinking block is minted from a foreign state",
-  );
-  assert.ok(
-    assistant.content.some((block) => block.type === "text" && block.text === "thinking hard"),
-    "the reasoning degrades to text",
+  assert.deepEqual(
+    json.messages.find((message) => message.role === "assistant").content,
+    [{ type: "text", text: "answer" }],
+    "the foreign reasoning is dropped",
   );
 });
 
@@ -802,4 +795,57 @@ test("stop sequences map to stop_sequences on both paths; an absent or empty lis
   }
   assert.equal(wire().json.stop_sequences, undefined);
   assert.equal(wire({ stop: [] }).json.stop_sequences, undefined);
+});
+
+const schemaFor = (parameters) =>
+  wire({ tools: [{ name: "t", description: "t", parameters }] }).json.tools[0].input_schema;
+
+test("root definitions travel with the properties that reference them", () => {
+  for (const key of ["$defs", "definitions"]) {
+    const ref = `#/${key}/P`;
+    const defs = { P: { type: "object", properties: { next: { $ref: ref } } } };
+    const sent = schemaFor({
+      type: "object",
+      properties: { p: { $ref: ref } },
+      required: ["p"],
+      [key]: defs,
+    });
+    assert.deepEqual(sent[key], defs);
+  }
+});
+
+test("a schema without definitions gains none, and root combinators never go out", () => {
+  const sent = schemaFor({
+    type: "object",
+    properties: {},
+    additionalProperties: false,
+    $schema: "http://json-schema.org/draft-07/schema#",
+    anyOf: [{ required: ["a"] }],
+    oneOf: [{ required: ["a"] }],
+    allOf: [{ required: ["a"] }],
+  });
+  assert.deepStrictEqual(sent, { type: "object", properties: {}, required: [] });
+});
+
+test("replayed tool names match the declarations, including names that start with `_`", () => {
+  const replay = (declared, stored) => {
+    const messages = toolHistory();
+    messages[1].content[1].name = stored;
+    const tools = declared.map((name) => ({ name, description: name, parameters: {} }));
+    return wire({ messages, tools })
+      .json.messages.flatMap((message) => message.content)
+      .find((block) => block.type === "tool_use").name;
+  };
+  for (const [declared, stored, expected] of [
+    [["_x"], "_x", "__x"],
+    [["__x"], "__x", "___x"],
+    [["x", "_x"], "x", "_x"],
+    [["x", "_x"], "_x", "__x"],
+    [["x"], "_x", "_x"], // legacy prefixed history
+    [["_x"], "__x", "__x"], // legacy prefixed history of `_x`
+    [[], "_x", "__x"], // the tool is gone
+    [[], "x", "_x"],
+  ]) {
+    assert.equal(replay(declared, stored), expected, `${stored} with [${declared}]`);
+  }
 });
